@@ -52,7 +52,14 @@ class HomeRepository {
 
     final position = await _locationService.currentPosition();
     if (position == null && _session.isGuest) {
-      return const HomeSnapshot(state: UxState.permission);
+      // Con permiso concedido pero sin posición no es un tema de permisos:
+      // pedir "activar ubicación" a quien ya la tiene activa sería falso.
+      final access = await _locationService.checkPermission();
+      return HomeSnapshot(
+        state: access == LocationAccess.granted
+            ? UxState.error
+            : UxState.permission,
+      );
     }
 
     final nearbyResponse = position == null

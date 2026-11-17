@@ -32,8 +32,11 @@ class NearbyRepository {
     if (position == null) {
       final permission = await _locationService.checkPermission();
       return NearbySnapshot(
+        // Permiso concedido pero sin posición (GPS sin señal o tardó demasiado):
+        // es un fallo de ubicación, no "fuera de cobertura". Declarar lo
+        // segundo le diría a la persona algo falso sobre dónde está.
         state: permission == LocationAccess.granted
-            ? UxState.noCoverage
+            ? UxState.error
             : UxState.permission,
       );
     }

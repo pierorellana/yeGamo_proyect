@@ -65,6 +65,25 @@ class ObPage extends StatelessWidget {
                   },
                 ),
               ),
+              // Las ilustraciones usan valores de ejemplo: se rotulan para que
+              // no se confundan con información real de transporte.
+              const Positioned(
+                left: 0,
+                right: 0,
+                top: 92,
+                child: Center(
+                  child: Text(
+                    'EJEMPLO ILUSTRATIVO · NO SON DATOS REALES',
+                    key: ValueKey('onboarding_illustration_label'),
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: .6,
+                      color: YgColors.text3,
+                    ),
+                  ),
+                ),
+              ),
               Positioned(
                 left: 32,
                 right: 32,

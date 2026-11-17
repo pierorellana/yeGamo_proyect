@@ -78,6 +78,27 @@ void main() {
     },
   );
 
+  test('granted permission without a position is an error, not a permission ask', () async {
+    final snapshot = await HomeRepository(
+      apiClient: ApiClient(
+        config: const AppConfig(apiBaseUrl: 'https://api.test'),
+        transport: FunctionTransport((_) async {
+          throw StateError('nearby must not be requested without a position');
+        }),
+        maxRetries: 0,
+      ),
+      connectivity: FakeConnectivityService(),
+      storage: InMemoryLocalStorage(),
+      locationService: FakeLocationService(
+        permission: LocationAccess.granted,
+        position: null,
+      ),
+      session: SessionManager(InMemoryLocalStorage()),
+    ).load();
+
+    expect(snapshot.state, UxState.error);
+  });
+
   test('guest home does not send nearby without a position', () async {
     final transport = FunctionTransport((_) async {
       throw StateError('nearby must not be requested without a position');

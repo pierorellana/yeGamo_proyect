@@ -24,6 +24,24 @@ void main() {
     expect(stop.dataState, DataState.degraded);
   });
 
+  test(
+    'permission granted but no position is a location failure, never "no coverage"',
+    () async {
+      final snapshot = await NearbyRepository(
+        apiClient: testClient(
+          (_) async => jsonResponse(const <String, Object?>{}),
+        ),
+        connectivity: FakeConnectivityService(),
+        locationService: FakeLocationService(
+          permission: LocationAccess.granted,
+          position: null,
+        ),
+      ).load();
+
+      expect(snapshot.state.name, 'error');
+    },
+  );
+
   test('requests manual origin when location permission is denied', () async {
     final snapshot = await NearbyRepository(
       apiClient: testClient(

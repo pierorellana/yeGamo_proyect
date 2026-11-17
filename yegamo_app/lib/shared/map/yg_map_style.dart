@@ -20,6 +20,16 @@ abstract final class YgMapStyle {
           'type': 'geojson',
           'data': _emptyFeatureCollection,
         },
+        // El mapa actualiza estas dos fuentes al dibujar la ruta del plan; si
+        // el estilo no las declara, MapLibre falla y el mapa queda "caído".
+        'yegamo-routes': <String, Object?>{
+          'type': 'geojson',
+          'data': _emptyFeatureCollection,
+        },
+        'yegamo-endpoints': <String, Object?>{
+          'type': 'geojson',
+          'data': _emptyFeatureCollection,
+        },
       },
       'layers': <Object?>[
         <String, Object?>{
@@ -68,6 +78,34 @@ abstract final class YgMapStyle {
               1,
               0.55,
             ],
+          },
+        },
+        <String, Object?>{
+          'id': 'yegamo-routes-layer',
+          'type': 'line',
+          'source': 'yegamo-routes',
+          'layout': <String, Object?>{'line-cap': 'round'},
+          'paint': <String, Object?>{
+            'line-color': '#4C583E',
+            'line-width': 4,
+            'line-dasharray': <Object?>[2, 2],
+          },
+        },
+        <String, Object?>{
+          'id': 'yegamo-endpoints-layer',
+          'type': 'circle',
+          'source': 'yegamo-endpoints',
+          'paint': <String, Object?>{
+            'circle-radius': 9,
+            'circle-color': <Object?>[
+              'match',
+              <Object?>['get', 'kind'],
+              'origin',
+              '#2F7D4F',
+              '#9C4F3A',
+            ],
+            'circle-stroke-color': '#FFFFFF',
+            'circle-stroke-width': 3,
           },
         },
       ],

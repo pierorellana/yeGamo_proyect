@@ -51,7 +51,10 @@ class SearchRepository {
     }
 
     final queryParameters = <String, String>{'q': trimmed};
-    final position = await _locationService?.currentPosition();
+    // La ubicación solo sesga el resultado: no debe retrasar la búsqueda.
+    final position = await _locationService
+        ?.currentPosition()
+        .timeout(const Duration(seconds: 3), onTimeout: () => null);
     if (position != null) {
       queryParameters['lat'] = position.latitude.toString();
       queryParameters['lon'] = position.longitude.toString();

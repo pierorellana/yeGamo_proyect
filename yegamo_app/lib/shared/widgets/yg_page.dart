@@ -14,6 +14,9 @@ class YgPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: YgColors.page,
+      // Las páginas no tienen campos propios; si un modal abre el teclado, la
+      // página de fondo no debe encogerse ni subir tras el escrim.
+      resizeToAvoidBottomInset: false,
       body: YgBackground(
         child: ScrollConfiguration(
           behavior: ScrollConfiguration.of(
@@ -134,7 +137,7 @@ class YgTextInput extends StatelessWidget {
   }
 }
 
-/// Contenedor de hoja modal con cabecera `.mhead` y relleno de teclado.
+/// Contenedor de hoja modal con cabecera `.mhead` (el teclado lo gestiona el host).
 class YgSheetBody extends StatelessWidget {
   const YgSheetBody({
     super.key,
@@ -155,10 +158,10 @@ class YgSheetBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // El teclado ya lo absorbe `showYgModalSheet`; sumarlo aquí lo aplicaba
+    // dos veces y la hoja saltaba más arriba de lo necesario.
     return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
+      padding: EdgeInsets.zero,
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
         child: Column(

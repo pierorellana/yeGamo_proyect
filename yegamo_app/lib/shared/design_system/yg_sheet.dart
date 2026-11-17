@@ -225,13 +225,18 @@ class _YgSheetState extends State<YgSheet> with TickerProviderStateMixin {
     final c = widget.config;
     final snap = _ctl.snap;
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final keyboardOpen = keyboardInset > 0;
+    // Con teclado la hoja se apoya sobre él (sin el hueco de la barra de
+    // pestañas, que queda oculta) y nunca sube más allá de la barra superior:
+    // antes se estiraba hasta tapar la isla dinámica y el título.
+    final visibleBottom = keyboardOpen ? keyboardInset + 8 : c.bottom;
+    final topReserve = MediaQuery.viewPaddingOf(context).top + 72;
     final visibleHeight = math
         .max(
           220.0,
-          MediaQuery.sizeOf(context).height - c.bottom - keyboardInset - 8,
+          MediaQuery.sizeOf(context).height - visibleBottom - topReserve,
         )
         .toDouble();
-    final visibleBottom = c.bottom + keyboardInset;
     return Positioned(
       left: 8,
       right: 8,
@@ -370,7 +375,9 @@ Future<T?> showYgModalSheet<T>(
         : const Duration(milliseconds: 600),
     pageBuilder: (context, _, _) {
       final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-      final maxHeight = MediaQuery.sizeOf(context).height - keyboardInset - 8;
+      final topReserve = MediaQuery.viewPaddingOf(context).top + 16;
+      final maxHeight =
+          MediaQuery.sizeOf(context).height - keyboardInset - 8 - topReserve;
       return Align(
         alignment: Alignment.bottomCenter,
         child: Padding(
@@ -386,6 +393,9 @@ Future<T?> showYgModalSheet<T>(
               shadowColor: Colors.transparent,
               child: SafeArea(
                 top: false,
+                // Con teclado abierto el indicador de inicio queda cubierto:
+                // reservar su alto dejaba un hueco bajo el contenido.
+                bottom: keyboardInset == 0,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
