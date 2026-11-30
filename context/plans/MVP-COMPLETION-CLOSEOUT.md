@@ -42,3 +42,26 @@ contra la solicitud de las diez fases. Decisiones: [ADR-010](../adr/ADR-010-guay
 3. Credenciales FCM/APNs para push.
 4. Colector de analytics.
 5. Identificador de aplicación definitivo y firma de release.
+
+## Actualización 2026-11-30 (pruebas en dispositivo y brechas cerradas)
+
+**Verificado en un iPhone físico** (build profile, API real por túnel; capturas revisadas): mapa OSM real con marcadores, onboarding, permiso de ubicación, Inicio con paradas reales, búsqueda (Nominatim), Cercanos, Guardados con modal y teclado, Ajustes, pestañas. Fallos reales encontrados y corregidos:
+
+| Fallo | Corrección |
+|---|---|
+| Mapa «no disponible» en todas las pantallas (el estilo de respaldo no declaraba `yegamo-routes`/`yegamo-endpoints`) | Fuentes y capas añadidas + test de regresión |
+| «Fuera de cobertura» / «activa la ubicación» con permiso concedido y sin fix de GPS | Ahora es error de ubicación con reintento |
+| GPS sin límite de tiempo; cada pantalla pedía su propio fix; la búsqueda esperaba al GPS | Límite 25 s, lectura compartida, caché 45 s, última posición real como respaldo, búsqueda ≤ 3 s de espera |
+| Onboarding con datos inventados («En vivo», «92 %») | Etiqueta «Ejemplo ilustrativo · no son datos reales» |
+| Teclado: la hoja se estiraba bajo la isla dinámica, dejaba hueco sobre el teclado, los modales aplicaban el inset dos veces y la página de fondo se encogía | Tope superior por zona segura, apoyo directo sobre el teclado, inset único, `resizeToAvoidBottomInset: false` |
+| Planificador mostraba «Sin resultados» antes de buscar; un fix tardío pisaba el origen escrito | Pista «Busca un lugar» y guarda del origen |
+| `DELETE /me` usaba una Idempotency-Key fija | Clave por intento |
+
+**Brechas de la sección «faltan y no dependen de nadie» cerradas:**
+- RF-003 preferencias de viaje (preferencia, caminata máxima, margen) en Ajustes, locales y sincronizadas con `PATCH /me/preferences`; el planificador parte de ellas.
+- RF-021/022 `GET /v1/transit/stops/{stopId}/routes` (relaciones de ruta de OSM, bajo demanda, cacheado, siempre `DEGRADED`, sin horarios) y chips de líneas + «≈ N min a pie» en Cercanos. Verificado en vivo: «Metrovia T3 Mercado Central» → Troncal 3. Cobertura limitada a lo que OSM mapea (sobre todo Metrovía); el resto devuelve lista vacía, no inventada. El Overpass público tarda 10–34 s o responde 502 con frecuencia: configurar `OVERPASS_BASE_URLS` con un espejo.
+- RF-043/044 el worker vuelve a planificar antes de avisar; un cambio ≥ 3 min se explica con hora anterior/nueva; si no puede verificar, lo dice.
+
+**Sigue sin verificar en dispositivo:** el flujo plan → alternativas → hora de salida → viaje activo (el arnés no escribía en los campos en profile; corregido, falta ejecutarlo), las líneas por parada y las preferencias en pantalla.
+
+**Sigue pendiente:** RF-064 (sugerir rutina por patrón), RF-080–083 (historial/fiabilidad), RF-090–092 (administración), aviso de bajada en segundo plano, geometría de tramos en bus, CI/Docker/observabilidad, y los bloqueos externos de arriba (ATM/GTFS, OIDC, FCM/APNs, analytics, bundle id).
