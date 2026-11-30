@@ -195,9 +195,13 @@ void main() {
       expect((routines.single as Map)['id'], 'local-1');
     });
 
-    test('syncPreferences sends the local location consent', () async {
+    test('syncPreferences sends consent and the saved travel preferences', () async {
       final storage = InMemoryLocalStorage();
       await storage.write(YeGamoStorageKeys.locationConsent, 'true');
+      await storage.write(
+        YeGamoStorageKeys.travelPreferences,
+        '{"defaultPreference":"reliable","maxWalkMin":20,"extraSafetyMarginMin":5}',
+      );
       final requests = <HttpRequest>[];
       final service = AccountSyncService(
         storage,
@@ -209,7 +213,12 @@ void main() {
       expect(await service.syncPreferences(), isTrue);
       expect(requests.single.method, HttpMethod.patch);
       expect(requests.single.uri.path, '/v1/me/preferences');
-      expect(requests.single.body, {'locationConsent': true});
+      expect(requests.single.body, {
+        'defaultPreference': 'RELIABLE',
+        'maxWalkMin': 20,
+        'extraSafetyMarginMin': 5,
+        'locationConsent': true,
+      });
     });
   });
 }

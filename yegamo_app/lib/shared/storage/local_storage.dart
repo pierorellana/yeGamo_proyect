@@ -34,6 +34,7 @@ abstract final class YeGamoStorageKeys {
   static const privacyExportedAt = 'privacy_exported_at';
   static const leaveAlerts = 'leave_alerts_v1';
   static const planCache = 'plan_cache_v1';
+  static const travelPreferences = 'travel_preferences_v1';
 
   static const all = <String>[
     onboardingCompleted,
@@ -50,6 +51,7 @@ abstract final class YeGamoStorageKeys {
     privacyExportedAt,
     leaveAlerts,
     planCache,
+    travelPreferences,
   ];
 }
 

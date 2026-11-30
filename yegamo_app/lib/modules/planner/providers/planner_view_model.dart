@@ -2,15 +2,19 @@ import 'package:flutter/foundation.dart';
 
 import '../../../shared/models/api_error.dart';
 import '../models/planner_models.dart';
+import '../models/travel_preferences.dart';
 import '../services/journey_repository.dart';
 
 class PlannerViewModel extends ChangeNotifier {
-  PlannerViewModel({required JourneyRepository repository})
-    : this._(repository);
+  PlannerViewModel({
+    required JourneyRepository repository,
+    TravelPreferencesStore? preferences,
+  }) : this._(repository, preferences);
 
-  PlannerViewModel._(this._repository);
+  PlannerViewModel._(this._repository, this._preferences);
 
   final JourneyRepository _repository;
+  final TravelPreferencesStore? _preferences;
   PlannerState _state = const PlannerState.idle();
   TimeMode _timeMode = TimeMode.leaveNow;
   TravelPreference _preference = TravelPreference.balanced;
@@ -39,6 +43,19 @@ class PlannerViewModel extends ChangeNotifier {
       if (option.id == _selectedOptionId) return option;
     }
     return options.first;
+  }
+
+  /// Aplica las preferencias guardadas en Ajustes (RF-003). Se llama al abrir
+  /// el planificador; no pisa un cálculo ya en curso o terminado.
+  Future<void> loadDefaults() async {
+    final store = _preferences;
+    if (store == null || _state.phase != PlannerPhase.idle) return;
+    final saved = await store.read();
+    if (_state.phase != PlannerPhase.idle) return;
+    _preference = saved.defaultPreference;
+    _maxWalkMin = saved.maxWalkMin;
+    _extraSafetyMarginMin = saved.extraSafetyMarginMin;
+    notifyListeners();
   }
 
   void setTargetTime(DateTime? value) {

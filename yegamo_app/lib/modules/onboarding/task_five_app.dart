@@ -25,6 +25,7 @@ import '../permissions/pages/permissions_page.dart';
 import '../permissions/providers/permission_view_model.dart';
 import '../permissions/services/permission_repository.dart';
 import '../planner/pages/planner_pages.dart';
+import '../planner/models/travel_preferences.dart';
 import '../planner/providers/planner_view_model.dart';
 import '../planner/services/journey_repository.dart';
 import '../search/pages/search_page.dart';
@@ -162,6 +163,7 @@ class TaskFiveScope extends StatelessWidget {
               apiClient: context.read<ApiClient>(),
               storage: context.read<LocalStorage>(),
             ),
+            preferences: TravelPreferencesStore(context.read<LocalStorage>()),
           ),
         ),
         ChangeNotifierProvider(

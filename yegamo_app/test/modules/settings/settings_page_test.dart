@@ -13,7 +13,7 @@ import 'package:yegamo_app/shared/storage/local_storage.dart';
 import '../test_support.dart';
 
 Future<void> pumpSettings(WidgetTester tester, AppConfig config) async {
-  tester.view.physicalSize = const Size(390, 1400);
+  tester.view.physicalSize = const Size(390, 2600);
   tester.view.devicePixelRatio = 1;
   addTearDown(() {
     tester.view.resetPhysicalSize();

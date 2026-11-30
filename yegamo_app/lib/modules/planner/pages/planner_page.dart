@@ -61,6 +61,7 @@ class _PlannerPageState extends State<PlannerPage> {
       _minutes = ((m + 4) ~/ 5 * 5) % 1440;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      vm.loadDefaults();
       _loadCurrentOrigin();
       _mapScope = context.read<YgMapScope>()..setTapHandler(this, _onMapTap);
     });

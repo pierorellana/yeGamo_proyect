@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../../../shared/design_system/yg_components.dart';
 import '../../../shared/session/session_service.dart';
 import '../../../shared/widgets/yg_page.dart';
+import '../../planner/models/planner_models.dart';
+import '../../planner/models/travel_preferences.dart';
 import '../providers/settings_view_model.dart';
 import '../widgets/settings_widgets.dart';
 
@@ -110,6 +112,11 @@ class _SettingsPageState extends State<SettingsPage> {
             tone: YgBannerTone.warn,
           ),
         ],
+        const YgGroupHeader('Preferencias de viaje'),
+        _TravelPreferencesGroup(
+          preferences: state.preferences,
+          onChanged: vm.setPreferences,
+        ),
         const YgGroupHeader('Privacidad'),
         YgGroup(
           children: [
@@ -168,4 +175,97 @@ class _SettingsPageState extends State<SettingsPage> {
     semanticLabel: 'Volver',
     onPressed: () => Navigator.of(context).maybePop(),
   );
+}
+
+
+/// RF-003: preferencia de ranking, caminata máxima y margen extra por defecto.
+/// El planificador parte de estos valores y permite ajustarlos por viaje.
+class _TravelPreferencesGroup extends StatelessWidget {
+  const _TravelPreferencesGroup({
+    required this.preferences,
+    required this.onChanged,
+  });
+
+  final TravelPreferences preferences;
+  final ValueChanged<TravelPreferences> onChanged;
+
+  static const _options = <(TravelPreference, String, String)>[
+    (TravelPreference.balanced, 'Equilibrado', 'Sin priorizar un criterio.'),
+    (TravelPreference.reliable, 'Más confiable', 'Prefiere opciones con mejor fiabilidad.'),
+    (TravelPreference.lessWalking, 'Menos caminata', 'Reduce los tramos a pie.'),
+    (TravelPreference.fewerTransfers, 'Menos transbordos', 'Evita cambiar de línea.'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final walkIndex = _nearest(
+      TravelPreferences.walkChoices,
+      preferences.maxWalkMin,
+    );
+    final marginIndex = _nearest(
+      TravelPreferences.marginChoices,
+      preferences.extraSafetyMarginMin,
+    );
+    return YgGroup(
+      children: [
+        for (final (value, title, subtitle) in _options)
+          YgListRow(
+            key: ValueKey('pref_${value.name}'),
+            icon: YgIcons.preferencias,
+            title: title,
+            subtitle: subtitle,
+            trailing: preferences.defaultPreference == value
+                ? const Icon(Icons.check, size: 20, color: YgColors.cypress)
+                : null,
+            onTap: () =>
+                onChanged(preferences.copyWith(defaultPreference: value)),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Text('Caminata máxima', style: YgText.sub),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          child: YgSegmented(
+            key: const ValueKey('pref_walk'),
+            labels: [
+              for (final m in TravelPreferences.walkChoices) '$m min',
+            ],
+            index: walkIndex,
+            onChanged: (i) => onChanged(
+              preferences.copyWith(maxWalkMin: TravelPreferences.walkChoices[i]),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Text('Margen extra', style: YgText.sub),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          child: YgSegmented(
+            key: const ValueKey('pref_margin'),
+            labels: [
+              for (final m in TravelPreferences.marginChoices)
+                m == 0 ? 'Ninguno' : '+$m min',
+            ],
+            index: marginIndex,
+            onChanged: (i) => onChanged(
+              preferences.copyWith(
+                extraSafetyMarginMin: TravelPreferences.marginChoices[i],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  static int _nearest(List<int> choices, int value) {
+    var best = 0;
+    for (var i = 1; i < choices.length; i++) {
+      if ((choices[i] - value).abs() < (choices[best] - value).abs()) best = i;
+    }
+    return best;
+  }
 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../modules/commutes/models/commute_models.dart';
+import '../../modules/planner/models/travel_preferences.dart';
 import '../../modules/saved/models/saved_models.dart';
 import '../location/location_service.dart';
 import '../services/api_client.dart';
@@ -145,9 +146,10 @@ class AccountSyncService {
   /// lo que el API exige antes de aceptar ubicación precisa en un viaje.
   Future<bool> syncPreferences() async {
     final consent = await LocationConsentStore(_storage).read();
+    final preferences = await TravelPreferencesStore(_storage).read();
     final response = await _apiClient.patch<Object?>(
       'me/preferences',
-      body: {'locationConsent': consent},
+      body: {...preferences.toApiJson(), 'locationConsent': consent},
     );
     return response.isSuccess;
   }

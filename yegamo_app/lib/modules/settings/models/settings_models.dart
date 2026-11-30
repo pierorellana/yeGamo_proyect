@@ -1,8 +1,11 @@
+import '../../planner/models/travel_preferences.dart';
+
 class SettingsState {
   const SettingsState({
     required this.locationConsent,
     required this.reduceMotion,
     required this.demoCatalogEnabled,
+    this.preferences = const TravelPreferences(),
     this.lastExport,
     this.message,
   });
@@ -10,8 +13,23 @@ class SettingsState {
   final bool locationConsent;
   final bool reduceMotion;
   final bool demoCatalogEnabled;
+  final TravelPreferences preferences;
   final String? lastExport;
   final String? message;
+
+  SettingsState copyWith({
+    bool? locationConsent,
+    TravelPreferences? preferences,
+    String? lastExport,
+    String? message,
+  }) => SettingsState(
+    locationConsent: locationConsent ?? this.locationConsent,
+    reduceMotion: reduceMotion,
+    demoCatalogEnabled: demoCatalogEnabled,
+    preferences: preferences ?? this.preferences,
+    lastExport: lastExport ?? this.lastExport,
+    message: message ?? this.message,
+  );
 }
 
 class DemoStateEntry {
