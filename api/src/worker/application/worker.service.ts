@@ -6,6 +6,7 @@ import { AlertsService } from '../../alerts/application/alerts.service';
 import { NotificationsService } from '../../notifications/application/notifications.service';
 import { ProviderHealthService } from '../../provider-gateway/application/provider-health.service';
 import { PrismaService } from '../../shared/database/prisma.service';
+import { AlertRecheckService, alertCopy } from './alert-recheck.service';
 import { NOTIFICATION_DELIVERY_PORT, NotificationDeliveryPort, WorkerRunResult } from '../domain/worker.ports';
 
 @Injectable()
@@ -16,6 +17,7 @@ export class WorkerService {
     private readonly notifications: NotificationsService,
     private readonly health: ProviderHealthService,
     private readonly prisma: PrismaService,
+    private readonly recheck: AlertRecheckService,
     @Inject(NOTIFICATION_DELIVERY_PORT) private readonly delivery: NotificationDeliveryPort,
   ) {}
 
@@ -33,7 +35,10 @@ export class WorkerService {
       }
       // Claim first: with several workers (or a concurrent cancel) the alert fires at most once.
       if (!(await this.alerts.claim(alert.id, now))) continue;
-      await this.notifications.create(alert.userId, { type: 'LEAVE_ALERT', title: 'Hora de salir', body: 'Tu aviso de salida está listo.', payload: { alertId: alert.id }, deduplicationKey: `leave-alert:${alert.id}` });
+      // RF-043/044: volver a calcular antes de avisar y explicar un cambio material.
+      const outcome = alert.journeyPlanId === null ? ({ status: 'NOT_APPLICABLE' } as const) : await this.recheck.recheck(alert.journeyPlanId, now);
+      const copy = alertCopy(alert.id, alert.journeyPlanId, outcome);
+      await this.notifications.create(alert.userId, { type: 'LEAVE_ALERT', title: copy.title, body: copy.body, payload: copy.payload, deduplicationKey: `leave-alert:${alert.id}` });
       processed += 1;
     }
     return { worker: 'alerts', enabled: true, processed, ranAt: now.toISOString() };

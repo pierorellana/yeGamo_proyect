@@ -26,6 +26,6 @@ import { DatabaseModule } from '../shared/database/database.module';
     },
     JourneysService,
   ],
-  exports: [JourneysService],
+  exports: [JourneysService, JOURNEY_TRANSIT_PORT],
 })
 export class JourneysModule {}

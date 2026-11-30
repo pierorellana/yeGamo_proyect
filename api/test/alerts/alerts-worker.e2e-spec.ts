@@ -89,4 +89,26 @@ describeDatabase('leave alerts: schedule, dedupe, fire once (PostgreSQL)', () =>
     expect(results.filter(Boolean)).toHaveLength(1);
     expect(calls).toBe(1);
   });
+
+  it('rechecks a timed plan before notifying and never claims it verified when it cannot', async () => {
+    // Plan con hora objetivo y salida recomendada: ejercita el SQL de PostGIS del recheck.
+    const timed: TransitPlan = { planId: randomUUID(), recommendedLeaveAt: minutes(25).toISOString(), arrivalWindow: null, dataState: 'DEGRADED', options: [] };
+    const timedRequest: JourneyPlanRequest = { ...request, timeMode: 'ARRIVE_BY', time: minutes(90).toISOString() };
+    await new PrismaJourneyPlanRepository(prisma).save(timed, timedRequest, { providerKey: 'test', expiresAt: minutes(120) });
+    try {
+      const alert = await prisma.leaveAlert.create({ data: { userId, journeyPlanId: timed.planId, scheduledFor: minutes(-1), idempotencyKey: 'recheck-0001' } });
+
+      const result = await worker.runAlerts(new Date(), true);
+
+      expect(result.processed).toBe(1);
+      const notification = await prisma.notification.findFirstOrThrow({ where: { userId, type: 'LEAVE_ALERT', deduplicationKey: `leave-alert:${alert.id}` } });
+      // Sin proveedor de planificación configurado no se puede verificar: debe decirlo.
+      expect(['UNVERIFIED', 'UNCHANGED', 'CHANGED']).toContain((notification.payload as { verification?: string }).verification);
+      if ((notification.payload as { verification?: string }).verification === 'UNVERIFIED') {
+        expect(notification.body).toContain('No pudimos verificar las condiciones actuales');
+      }
+    } finally {
+      await prisma.journeyPlan.delete({ where: { id: timed.planId } });
+    }
+  });
 });

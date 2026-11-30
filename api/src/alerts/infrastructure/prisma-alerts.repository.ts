@@ -44,9 +44,9 @@ export class PrismaLeaveAlertRepository implements LeaveAlertRepository {
     return result.count > 0;
   }
 
-  async due(now: Date): Promise<Array<LeaveAlert & { userId: string }>> {
+  async due(now: Date): Promise<Array<LeaveAlert & { userId: string; journeyPlanId: string | null }>> {
     const items = await this.prisma.leaveAlert.findMany({ where: { scheduledFor: { lte: now }, status: 'SCHEDULED' } });
-    return items.map((item) => ({ ...toAlert(item), userId: item.userId }));
+    return items.map((item) => ({ ...toAlert(item), userId: item.userId, journeyPlanId: item.journeyPlanId }));
   }
 
   async markTriggered(id: string): Promise<void> {
