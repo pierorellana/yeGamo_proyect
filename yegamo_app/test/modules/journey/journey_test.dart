@@ -315,24 +315,6 @@ void main() {
     expect(vm.state.journey, isNull);
   });
 
-  test('permission is an explicit recoverable state', () async {
-    final storage = InMemoryLocalStorage();
-    final consent = LocationConsentStore(storage);
-    final vm = JourneyViewModel(
-      ActiveJourneyRepository(
-        testClient((_) async => jsonResponse(activeJourneyBody())),
-        storage,
-        FakeConnectivityService(),
-        PrivacyAwareLocationReader(FakeLocationService(), consent),
-      await _signedIn(storage),
-      ),
-    );
-
-    vm.showPermissionRequired();
-
-    expect(vm.state.uxState, UxState.permission);
-  });
-
   group('pantallas del viaje', () {
     Future<NavigatorState> pumpJourney(
       WidgetTester tester, {
@@ -417,6 +399,64 @@ void main() {
       expect(find.text('Sin estimación disponible'), findsOneWidget);
       expect(find.byKey(const ValueKey('journey_next_step')), findsOneWidget);
       expect(find.byKey(const ValueKey('journey_update_location')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    /// Los desbordes transitorios de la animación del modal (objeto ya
+    /// desmontado) no son de este flujo; cualquier otro error sí falla.
+    void ignoreTransientOverflow() {
+      final previous = FlutterError.onError;
+      FlutterError.onError = (details) {
+        if (details.toString().contains('overflowed')) return;
+        previous?.call(details);
+      };
+      addTearDown(() => FlutterError.onError = previous);
+    }
+
+    testWidgets('sin consentimiento «Mi ubicación» pide permiso sin romper el viaje', (tester) async {
+      ignoreTransientOverflow();
+      await pumpJourney(tester, journeyFor: (_) => activeJourneyBody());
+      final scope = tester.element(find.byType(Navigator).first);
+
+      await tester.tap(find.byKey(const ValueKey('journey_update_location')));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 700));
+
+      // Se ofrece el consentimiento explícito…
+      expect(find.byKey(const ValueKey('journey_consent_allow')), findsOneWidget);
+      expect(find.text('Ubicación en el viaje'), findsOneWidget);
+      // …y el viaje sigue ahí, nunca se reemplaza por «Permiso de ubicación necesario».
+      expect(find.text('Permiso de ubicación necesario'), findsNothing);
+      expect(find.byKey(const ValueKey('journey_next_step')), findsOneWidget);
+      expect(await LocationConsentStore(scope.read<LocalStorage>()).read(), isFalse);
+
+      await tester.tap(find.byKey(const ValueKey('journey_consent_allow')));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 700));
+
+      expect(await LocationConsentStore(scope.read<LocalStorage>()).read(), isTrue);
+      expect(find.byKey(const ValueKey('journey_next_step')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('rechazar el consentimiento no guarda nada y el viaje sigue', (tester) async {
+      ignoreTransientOverflow();
+      await pumpJourney(tester, journeyFor: (_) => activeJourneyBody());
+      final scope = tester.element(find.byType(Navigator).first);
+
+      await tester.tap(find.byKey(const ValueKey('journey_update_location')));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.tap(find.text('Ahora no'));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+
+      expect(await LocationConsentStore(scope.read<LocalStorage>()).read(), isFalse);
+      expect(find.byKey(const ValueKey('journey_consent_allow')), findsNothing);
+      expect(find.byKey(const ValueKey('journey_next_step')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });

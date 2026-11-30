@@ -10,7 +10,9 @@ import '../../../shared/models/data_state.dart';
 import '../../../shared/navigation/app_routes.dart';
 import '../../../shared/widgets/data_quality_badge.dart';
 import '../../../shared/widgets/remote_state_view.dart';
+import '../../../shared/widgets/yg_page.dart';
 import '../../planner/models/planner_models.dart';
+import '../../settings/providers/settings_view_model.dart';
 import '../../planner/providers/planner_view_model.dart';
 import '../models/journey_models.dart';
 import '../services/leg_progress_advisor.dart';
@@ -619,15 +621,51 @@ class _ActiveJourneyPageState extends State<ActiveJourneyPage> {
   /// Avanza solo con evidencia: lee la ubicación (con consentimiento), la compara
   /// con el final del tramo y, si no hay prueba suficiente, explica por qué y deja
   /// el avance manual («Siguiente paso»).
+  /// Consentimiento explícito de ubicación precisa durante el viaje. Es distinto
+  /// del permiso del sistema operativo; solo se guarda si la persona lo acepta.
+  Future<bool> _askLocationConsent() async {
+    final settings = context.read<SettingsViewModel>();
+    final granted = await showYgModalSheet<bool>(
+      context,
+      builder: (sheetContext) => YgSheetBody(
+        title: 'Ubicación en el viaje',
+        leftLabel: 'Ahora no',
+        onLeft: () => Navigator.of(sheetContext).pop(false),
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(bottom: 16),
+            child: Text(
+              'Con tu permiso usamos tu posición para saber cuándo terminas '
+              'cada tramo. Es opcional, no se guarda en el dispositivo y puedes '
+              'quitarlo cuando quieras en Ajustes.',
+              style: YgText.secondary,
+            ),
+          ),
+          YgButton(
+            key: const ValueKey('journey_consent_allow'),
+            label: 'Permitir durante el viaje',
+            expand: true,
+            onPressed: () => Navigator.of(sheetContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (granted != true) return false;
+    await settings.setLocationConsent(true);
+    return true;
+  }
+
   Future<void> _updateWithLocation(ActiveJourney journey) async {
     final consentStore = context.read<LocationConsentStore>();
     final locationService = context.read<LocationService>();
     final vm = context.read<JourneyViewModel>();
-    final consent = await consentStore.read();
+    var consent = await consentStore.read();
     if (!mounted) return;
     if (!consent) {
-      vm.showPermissionRequired();
-      return;
+      // Sin consentimiento NO se reemplaza el viaje por una pantalla de error
+      // (antes ocultaba «Siguiente paso»): se pide el consentimiento explícito.
+      consent = await _askLocationConsent();
+      if (!consent || !mounted) return;
     }
     final position = await locationService.currentPosition();
     if (!mounted) return;

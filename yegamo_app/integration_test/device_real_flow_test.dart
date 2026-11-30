@@ -40,7 +40,7 @@ void main() {
       }
     }
 
-    const keyShots = {'04_inicio','07b_cercanos_15s_despues','09b_planificador_lleno','10_alternativas','14_viaje_activo','18_inicio_tras_viaje','21_modal_con_teclado','22_planificador_con_teclado'};
+    const keyShots = {'07b_cercanos_15s_despues','09b_planificador_lleno','10_alternativas','14_viaje_activo','15_consentimiento_ubicacion','15b_viaje_tras_consentir','21_modal_con_teclado','22_planificador_con_teclado'};
 
     Future<void> snap(String name) async {
       await wait(tester, 0.6);
@@ -219,8 +219,16 @@ void main() {
           await wait(tester, 4);
           await snap('14_viaje_activo');
           if (await tapKey('journey_update_location')) {
-            await wait(tester, 4);
-            await snap('15_viaje_ubicacion');
+            await wait(tester, 1.5);
+            await snap('15_consentimiento_ubicacion');
+            if (find.byKey(const ValueKey('journey_consent_allow')).evaluate().isNotEmpty) {
+              await tapKey('journey_consent_allow');
+              await wait(tester, 5);
+              await snap('15b_viaje_tras_consentir');
+            }
+            if (find.textContaining('Permiso de ubicación necesario').evaluate().isNotEmpty) {
+              findings.add('VIAJE_REEMPLAZADO_POR_PERMISO: la pantalla de viaje se sustituyó por un estado de error');
+            }
           }
           if (await tapKey('journey_next_step')) {
             await snap('16_viaje_siguiente');

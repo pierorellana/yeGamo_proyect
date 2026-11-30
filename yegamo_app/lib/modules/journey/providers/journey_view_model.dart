@@ -49,13 +49,6 @@ class JourneyViewModel extends ChangeNotifier {
     await _run(_repository.cancel);
   }
 
-  void showPermissionRequired() {
-    _state = const JourneyState(
-      uxState: UxState.permission,
-      message: 'Activa ubicación mientras usas la app para actualizar tu progreso.',
-    );
-    notifyListeners();
-  }
 
   /// Estado de pantalla: se superó el último tramo. No se envía al API.
   void markArrived() {

@@ -195,7 +195,7 @@ void main() {
     await _openPlanner(tester, (_) async => jsonResponse(_planWithTimes()));
     await _calculate(tester);
 
-    expect(find.text('1 opciones'), findsOneWidget);
+    expect(find.text('1 opción'), findsOneWidget);
     expect(find.text('RECOMENDADA'), findsOneWidget);
     expect(find.text('Estimado'), findsWidgets);
     expect(find.text('En vivo'), findsNothing);

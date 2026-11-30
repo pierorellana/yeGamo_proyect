@@ -142,7 +142,10 @@ class _AlternativesPageState extends State<AlternativesPage> {
                 label: preferenceLabel(_sort),
                 onTap: () => _cycleSort(vm, plan!),
               ),
-              child: Text('${options.length} opciones', style: YgText.title),
+              child: Text(
+                options.length == 1 ? '1 opción' : '${options.length} opciones',
+                style: YgText.title,
+              ),
             ),
       peek: hasOptions && selected != null
           ? _Peek(
