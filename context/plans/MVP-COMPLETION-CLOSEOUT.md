@@ -65,3 +65,8 @@ contra la solicitud de las diez fases. Decisiones: [ADR-010](../adr/ADR-010-guay
 **Sigue sin verificar en dispositivo:** el flujo plan → alternativas → hora de salida → viaje activo (el arnés no escribía en los campos en profile; corregido, falta ejecutarlo), las líneas por parada y las preferencias en pantalla.
 
 **Sigue pendiente:** RF-064 (sugerir rutina por patrón), RF-080–083 (historial/fiabilidad), RF-090–092 (administración), aviso de bajada en segundo plano, geometría de tramos en bus, CI/Docker/observabilidad, y los bloqueos externos de arriba (ATM/GTFS, OIDC, FCM/APNs, analytics, bundle id).
+
+## Actualización 2026-11-30 (RF-064 y verificación)
+
+- **RF-064 sugerir rutina por patrón — implementado y probado en API y app.** `GET /v1/commute-suggestions` calcula al vuelo, con los viajes *completados* de los últimos 60 días y solo con consentimiento de ubicación; `POST /v1/commute-suggestions/dismissals` guarda únicamente el descarte (migración 0012). La app muestra «Parece que repites este trayecto» con «Crear rutina» (abre el editor precargado; no se guarda nada hasta «Guardar») y «Ahora no». Las reglas están en BR-025. Pruebas: unitarias del detector (zona horaria de Guayaquil, ventana, jitter de GPS, días repetidos), e2e contra PostgreSQL y pruebas de widget. No se ha visto con datos reales en el teléfono: hace falta un historial de viajes completados que hoy no existe.
+- **Pruebas e2e preexistentes que fallan en esta base de desarrollo:** `test/transit/transit-repository.e2e-spec.ts` (4 casos) espera las paradas demo `0000…0003` de `db/seeds/development.sql`, que no están en la base (0 filas). No tiene relación con este cambio; queda por decidir si se reescribe sin datos demo.
