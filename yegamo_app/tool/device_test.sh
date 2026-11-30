@@ -7,6 +7,7 @@
 # Uso:
 #   YEGAMO_DEVICE_ID=<id> YEGAMO_API_BASE_URL=<https://…> tool/device_test.sh [target.dart]
 # Capturas/informe: $YEGAMO_SHOTS_DIR (por defecto build/device_shots).
+# La app queda instalada entre rondas (se conservan permisos y confianza).
 set -u
 
 DEVICE="${YEGAMO_DEVICE_ID:?define YEGAMO_DEVICE_ID (flutter devices)}"
@@ -50,7 +51,10 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
   : > "$LOG"
   terminate_app
   echo "== intento $attempt/$MAX_ATTEMPTS ($(date +%H:%M:%S))"
-  flutter drive --profile \
+  # --keep-app-running: por defecto `flutter drive` DESINSTALA la app al terminar,
+  # lo que borra permisos y la confianza del desarrollador y convierte cada ronda
+  # en una instalación nueva (primer arranque lento/atascado). Así se conserva.
+  flutter drive --profile --keep-app-running \
     --driver=test_driver/integration_driver.dart --target="$TARGET" -d "$DEVICE" \
     --dart-define=YEGAMO_ENV=development --dart-define=YEGAMO_DEMO_DATA=false \
     --dart-define=YEGAMO_REAL_MAP=true --dart-define=YEGAMO_API_BASE_URL="$API" \
@@ -82,6 +86,7 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
     wait "$PID"; code=$?
     echo "   flutter drive terminó con código $code"
     cp "$LOG" "$LOG_DIR/last_drive.log"
+    terminate_app   # se cierra, NO se desinstala
     exit "$code"
   fi
   # El proceso terminó solo sin conectar (p. ej. fallo de compilación o instalación).

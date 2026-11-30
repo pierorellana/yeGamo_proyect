@@ -216,7 +216,7 @@ void main() {
       if (await tapKey('departure_steps')) {
         await snap('13_pasos');
         if (await tapKey('journey_start')) {
-          await wait(tester, 4);
+          await wait(tester, 9); // tiempo de sobra para que carguen las teselas
           await snap('14_viaje_activo');
           if (await tapKey('journey_update_location')) {
             await wait(tester, 1.5);

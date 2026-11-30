@@ -277,6 +277,8 @@ class GetOffFoot extends StatelessWidget {
       duration: const Duration(milliseconds: 600),
       child: YgGlass(
         radius: 20,
+        blur: 0, // un BackdropFilter difumina todo el mapa nativo
+        opacity: .94,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 32),

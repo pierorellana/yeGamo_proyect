@@ -28,6 +28,10 @@ class JourneyInstructionCard extends StatelessWidget {
       kind: YgEnterKind.down,
       child: YgGlass(
         radius: 22,
+        // Un BackdropFilter sobre el mapa nativo difumina el mapa COMPLETO.
+        // Igual que el resto de superficies sobre el mapa: sin desenfoque.
+        blur: 0,
+        opacity: .94,
         padding: const EdgeInsets.all(12),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),

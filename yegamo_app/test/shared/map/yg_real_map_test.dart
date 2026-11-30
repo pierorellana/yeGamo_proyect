@@ -15,6 +15,7 @@ void main() {
     expect(base['type'], 'raster');
     expect(base['tiles'], contains('https://tiles.test/{z}/{x}/{y}.png'));
     expect(base['attribution'], contains('OpenStreetMap contributors'));
+    expect(base['maxzoom'], 19);
     expect(style['layers'], isNotEmpty);
   });
 

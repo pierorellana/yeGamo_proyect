@@ -461,6 +461,15 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
+    testWidgets('el viaje activo no usa BackdropFilter sobre el mapa nativo', (tester) async {
+      await pumpJourney(tester, journeyFor: (_) => activeJourneyBody());
+
+      // Regresión hallada en iPhone: un BackdropFilter difuminaba todo el mapa.
+      expect(find.byType(BackdropFilter), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+
     testWidgets('alerta de bajada es un estado de pantalla y se cierra con Entendido', (tester) async {
       final navigator = await pumpJourney(
         tester,

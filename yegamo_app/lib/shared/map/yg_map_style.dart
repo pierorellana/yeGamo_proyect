@@ -10,6 +10,9 @@ abstract final class YgMapStyle {
           'type': 'raster',
           'tiles': <String>[tileUrl],
           'tileSize': 256,
+          // El servidor de teselas de OSM publica hasta z19; sin tope, MapLibre
+          // pide z20+ (404) y el mapa queda borroso al acercar.
+          'maxzoom': 19,
           'attribution': '© OpenStreetMap contributors',
         },
         'yegamo-stops': <String, Object?>{
