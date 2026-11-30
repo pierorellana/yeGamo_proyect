@@ -49,6 +49,24 @@ export interface TransitStopDiscoveryProvider {
   ): Promise<ProviderResult<TransitStopCandidate[]>>;
 }
 
+/** Relación de ruta (p. ej. OSM `type=route`) que sirve una parada. */
+export interface TransitRouteCandidate {
+  externalId: string;
+  ref: string | null;
+  name: string | null;
+  operator: string | null;
+  colour: string | null;
+  mode: 'BUS' | 'TROLLEYBUS';
+}
+
+/** Capacidad opcional: líneas que pasan por una parada ya conocida. */
+export interface TransitStopRoutesProvider {
+  readonly providerKey: string;
+  routesForStop(
+    stopExternalId: string,
+  ): Promise<ProviderResult<TransitRouteCandidate[]>>;
+}
+
 export interface VehiclePositionProvider {
   positions(routeIds: string[]): Promise<unknown>;
 }

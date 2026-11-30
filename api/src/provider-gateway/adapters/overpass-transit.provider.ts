@@ -1,9 +1,11 @@
 import { ProviderGatewayError } from '../domain/provider.errors';
 import {
   ProviderResult,
+  TransitRouteCandidate,
   TransitStopCandidate,
   TransitStopDiscoveryInput,
   TransitStopDiscoveryProvider,
+  TransitStopRoutesProvider,
 } from '../domain/provider.ports';
 
 const PROVIDER_KEY = 'openstreetmap-overpass';
@@ -13,6 +15,8 @@ const DEFAULT_CACHE_TTL_MS = 15 * 60 * 1000;
 const DEFAULT_TIMEOUT_MS = 20_000;
 const DEFAULT_MIN_REQUEST_INTERVAL_MS = 1_000;
 const DEFAULT_RETRY_COUNT = 1;
+// Las líneas de una parada casi no cambian: se cachean más que las paradas.
+const DEFAULT_ROUTES_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 interface RawOverpassElement {
   type: string;
@@ -45,7 +49,7 @@ export interface OpenStreetMapTransitProviderOptions {
 }
 
 export class OpenStreetMapTransitProvider
-  implements TransitStopDiscoveryProvider
+  implements TransitStopDiscoveryProvider, TransitStopRoutesProvider
 {
   readonly providerKey = PROVIDER_KEY;
   readonly isDemo = false;
@@ -59,6 +63,14 @@ export class OpenStreetMapTransitProvider
   private readonly fetcher: typeof fetch;
   private readonly now: () => Date;
   private readonly cache = new Map<string, CacheEntry>();
+  private readonly routesInFlight = new Map<
+    string,
+    Promise<TransitRouteCandidate[]>
+  >();
+  private readonly routesCache = new Map<
+    string,
+    { expiresAt: number; value: TransitRouteCandidate[] }
+  >();
   private requestChain: Promise<void> = Promise.resolve();
   private lastRequestAt = 0;
 
@@ -95,6 +107,38 @@ export class OpenStreetMapTransitProvider
     });
 
     return this.result(candidates);
+  }
+
+  async routesForStop(
+    stopExternalId: string,
+  ): Promise<ProviderResult<TransitRouteCandidate[]>> {
+    const nodeId = nodeIdFrom(stopExternalId);
+    // Solo se consultan nodos OSM; otros elementos no tienen relación directa.
+    if (nodeId === null) return this.result([]);
+
+    const cached = this.routesCache.get(nodeId);
+    if (cached !== undefined && cached.expiresAt > this.now().getTime()) {
+      return this.result(cached.value);
+    }
+    // Overpass público a veces tarda decenas de segundos. La consulta se
+    // comparte entre peticiones y, si el cliente se rinde antes, termina igual
+    // y deja la respuesta en caché para el siguiente intento.
+    let pending = this.routesInFlight.get(nodeId);
+    if (pending === undefined) {
+      pending = this.serializedRequest(async () => {
+        const raw = await this.request(routesQueryFor(nodeId));
+        const parsed = parseRoutes(raw);
+        this.routesCache.set(nodeId, {
+          expiresAt: this.now().getTime() + DEFAULT_ROUTES_CACHE_TTL_MS,
+          value: parsed,
+        });
+        return parsed;
+      }).finally(() => this.routesInFlight.delete(nodeId));
+      this.routesInFlight.set(nodeId, pending);
+      // Evita "unhandled rejection" si nadie sigue esperando este intento.
+      pending.catch(() => undefined);
+    }
+    return this.result(await pending);
   }
 
   private async serializedRequest<T>(operation: () => Promise<T>): Promise<T> {
@@ -194,7 +238,7 @@ export class OpenStreetMapTransitProvider
     }
   }
 
-  private result(data: TransitStopCandidate[]): ProviderResult<TransitStopCandidate[]> {
+  private result<T>(data: T): ProviderResult<T> {
     return {
       providerKey: PROVIDER_KEY,
       isDemo: false,
@@ -220,6 +264,47 @@ export class OpenStreetMapTransitProvider
       value,
     });
   }
+}
+
+function nodeIdFrom(externalId: string): string | null {
+  const match = /^node:(\d{1,15})$/.exec(externalId);
+  return match === null ? null : match[1]!;
+}
+
+function routesQueryFor(nodeId: string): string {
+  return [
+    '[out:json][timeout:20];',
+    'node(' + nodeId + ')->.s;',
+    'rel(bn.s)["type"="route"]["route"~"^(bus|trolleybus)$"];',
+    'out tags;',
+  ].join('\n');
+}
+
+function parseRoutes(payload: unknown): TransitRouteCandidate[] {
+  if (typeof payload !== 'object' || payload === null) throw invalidResponse();
+  const elements = (payload as OverpassResponse).elements;
+  if (!Array.isArray(elements)) throw invalidResponse();
+  const routes: TransitRouteCandidate[] = [];
+  for (const element of elements) {
+    if (typeof element !== 'object' || element === null) continue;
+    const candidate = element as Partial<RawOverpassElement>;
+    if (candidate.type !== 'relation') continue;
+    if (typeof candidate.id !== 'number' && typeof candidate.id !== 'string') continue;
+    const tags = candidate.tags ?? {};
+    const ref = stringTag(tags.ref);
+    const name = stringTag(tags.name);
+    // Sin ref ni nombre no hay nada honesto que mostrar de esa relación.
+    if (ref === null && name === null) continue;
+    routes.push({
+      externalId: 'relation:' + candidate.id,
+      ref,
+      name,
+      operator: stringTag(tags.operator),
+      colour: stringTag(tags.colour),
+      mode: tags.route === 'trolleybus' ? 'TROLLEYBUS' : 'BUS',
+    });
+  }
+  return routes;
 }
 
 function queryFor(bounds: Bounds): string {

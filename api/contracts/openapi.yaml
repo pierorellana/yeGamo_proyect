@@ -124,6 +124,26 @@ paths:
                 items: { $ref: '#/components/schemas/Departure' }
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/ProviderUnavailable' }
+  /transit/stops/{stopId}/routes:
+    get:
+      tags: [transit]
+      operationId: getStopRoutes
+      summary: Líneas que pasan por una parada (RF-021).
+      description: >-
+        Solo para paradas de OpenStreetMap: las líneas salen de las relaciones
+        de ruta del mapa. No trae horarios, ETA ni posiciones de vehículos
+        (eso requiere una fuente autorizada). Siempre `DEGRADED`.
+      security: []
+      parameters: [{ $ref: '#/components/parameters/StopId' }]
+      responses:
+        '200':
+          description: Líneas de la parada (lista vacía si no hay datos).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StopRoutes' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/ProviderUnavailable' }
   /transit/routes/{routeId}:
     get:
       tags: [transit]
@@ -885,6 +905,27 @@ components:
         distanceM: { type: number, minimum: 0, example: 420 }
         source: { type: string, nullable: true, example: openstreetmap }
         dataState: { $ref: '#/components/schemas/DataState' }
+    StopRoute:
+      type: object
+      required: [externalId, shortName, mode, directions]
+      properties:
+        externalId: { type: string, example: 'relation:148612' }
+        shortName: { type: string, example: Troncal 1 }
+        longName: { type: string, nullable: true, example: T1 Guasmo - Río Daule }
+        color: { type: string, nullable: true, example: red }
+        mode: { type: string, enum: [BUS, TROLLEYBUS] }
+        operator: { type: string, nullable: true }
+        directions: { type: array, items: { type: string } }
+    StopRoutes:
+      type: object
+      required: [stopId, routes, dataState]
+      properties:
+        stopId: { type: string, format: uuid }
+        routes: { type: array, items: { $ref: '#/components/schemas/StopRoute' } }
+        dataState: { $ref: '#/components/schemas/DataState' }
+        source: { type: string, nullable: true, example: openstreetmap }
+        observedAt: { type: string, format: date-time, nullable: true }
+        attribution: { type: string, nullable: true, example: '© OpenStreetMap contributors' }
     ETAEstimate:
       type: object
       required: [window, dataState, liveVehicle]

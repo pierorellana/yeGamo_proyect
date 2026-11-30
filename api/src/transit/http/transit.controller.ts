@@ -25,6 +25,11 @@ export class TransitController {
     return this.transit.departures(params.stopId);
   }
 
+  @Get('stops/:stopId/routes')
+  routesForStop(@Param() params: StopIdParamDto) {
+    return this.transit.routesForStop(params.stopId);
+  }
+
   @Get('routes/:routeId')
   route(@Param() params: RouteIdParamDto) {
     return this.transit.route(params.routeId);

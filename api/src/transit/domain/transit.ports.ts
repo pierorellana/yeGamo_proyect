@@ -29,6 +29,23 @@ export interface TransitStop {
   source: string | null;
 }
 
+/** Línea que sirve una parada. No es una ruta del catálogo: no trae horarios. */
+export interface StopRoute {
+  externalId: string;
+  shortName: string;
+  longName: string | null;
+  color: string | null;
+  mode: 'BUS' | 'TROLLEYBUS';
+  operator: string | null;
+  /** Nombres de sentido (p. ej. «T1 Guasmo - Río Daule»). */
+  directions: string[];
+}
+
+export interface StopSource {
+  provider: string;
+  externalId: string;
+}
+
 export interface DiscoveredTransitStop {
   externalId: string;
   provider: string;
@@ -65,6 +82,8 @@ export interface TransitReadPort {
   nearbyStops(input: NearbyStopsInput): Promise<TransitStop[]>;
   departures(stopId: string): Promise<Departure[]>;
   route(routeId: string): Promise<TransitRoute | null>;
+  /** Origen de una parada del catálogo; null si la parada no existe. */
+  stopSource(stopId: string): Promise<StopSource | null>;
 }
 
 export interface TransitCatalogWritePort {
@@ -81,6 +100,10 @@ export class UnavailableTransitReadPort implements TransitReadPort {
   }
 
   route(): Promise<TransitRoute | null> {
+    return Promise.reject(unavailable());
+  }
+
+  stopSource(): Promise<StopSource | null> {
     return Promise.reject(unavailable());
   }
 }

@@ -12,6 +12,7 @@ import {
   UnavailableTransitReadPort,
 } from '../../src/transit/domain/transit.ports';
 import { TransitService } from '../../src/transit/application/transit.service';
+import type { TransitRouteCandidate } from '../../src/provider-gateway/domain/provider.ports';
 
 async function createApp(port?: TransitReadPort): Promise<INestApplication> {
   let builder = NestTest.createTestingModule({ imports: [AppModule] });
@@ -107,6 +108,7 @@ describe('transit canonical success and 404 mapping', () => {
       ],
       departures: async () => [],
       route: async () => null,
+      stopSource: async () => null,
     };
     app = await createApp(port);
   });
@@ -165,8 +167,9 @@ describe('transit local-first discovery', () => {
       ),
       departures: async () => [],
       route: async () => null,
+      stopSource: async () => null,
     };
-    const discovery = { discover: jest.fn() };
+    const discovery = { discover: jest.fn(), routesForStop: jest.fn() };
     const write: TransitCatalogWritePort = {
       upsertDiscoveredStops: jest.fn(async () => undefined),
     };
@@ -194,8 +197,10 @@ describe('transit local-first discovery', () => {
         ]),
       departures: async () => [],
       route: async () => null,
+      stopSource: async () => null,
     };
     const discovery = {
+      routesForStop: jest.fn(),
       discover: jest.fn(async () => ({
         providerKey: 'openstreetmap-overpass',
         sourceAuthorized: true,
@@ -225,5 +230,67 @@ describe('transit local-first discovery', () => {
         location: { lat: -2.17, lon: -79.9 },
       },
     ]);
+  });
+});
+
+describe('stop routes (RF-021)', () => {
+  const stopId = '550e8400-e29b-41d4-a716-446655440009';
+  const read = (source: { provider: string; externalId: string } | null): TransitReadPort => ({
+    nearbyStops: async () => [],
+    departures: async () => [],
+    route: async () => null,
+    stopSource: async () => source,
+  });
+  const discovery = (routes: TransitRouteCandidate[]) => ({
+    discover: jest.fn(),
+    routesForStop: jest.fn(async () => ({
+      providerKey: 'openstreetmap-overpass',
+      sourceAuthorized: true,
+      observedAt: '2026-11-30T12:00:00.000Z',
+      routes,
+    })),
+  });
+  const write: TransitCatalogWritePort = { upsertDiscoveredStops: async () => undefined };
+
+  it('merges both directions of a line and never invents schedules', async () => {
+    const service = new TransitService(
+      read({ provider: 'openstreetmap', externalId: 'node:10' }),
+      discovery([
+        { externalId: 'relation:1', ref: 'Troncal 1', name: 'T1 Guasmo - Río Daule', operator: 'Metrovía', colour: 'red', mode: 'BUS' },
+        { externalId: 'relation:2', ref: 'Troncal 1', name: 'T1 Río Daule - Guasmo', operator: 'Metrovía', colour: 'red', mode: 'BUS' },
+        { externalId: 'relation:3', ref: 'D1', name: 'D1 Centro', operator: 'Metrovía', colour: null, mode: 'BUS' },
+      ]),
+      write,
+    );
+
+    const result = await service.routesForStop(stopId);
+
+    expect(result.dataState).toBe('DEGRADED');
+    expect(result.source).toBe('openstreetmap');
+    expect(result.attribution).toContain('OpenStreetMap');
+    expect(result.routes.map((route) => route.shortName)).toEqual(['D1', 'Troncal 1']);
+    expect(result.routes[1]!.directions).toEqual([
+      'T1 Guasmo - Río Daule',
+      'T1 Río Daule - Guasmo',
+    ]);
+    expect(JSON.stringify(result)).not.toMatch(/eta|departure|schedule/i);
+  });
+
+  it('returns an honest empty list for stops without an OSM reference', async () => {
+    const disc = discovery([]);
+    const service = new TransitService(read({ provider: 'seed', externalId: '' }), disc, write);
+
+    const result = await service.routesForStop(stopId);
+
+    expect(result.routes).toEqual([]);
+    expect(result.source).toBeNull();
+    expect(disc.routesForStop).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 for an unknown stop', async () => {
+    const service = new TransitService(read(null), discovery([]), write);
+    await expect(service.routesForStop(stopId)).rejects.toMatchObject({
+      response: { code: 'NOT_FOUND' },
+    });
   });
 });

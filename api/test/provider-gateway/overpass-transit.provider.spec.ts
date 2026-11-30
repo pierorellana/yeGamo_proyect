@@ -184,4 +184,56 @@ describe('OpenStreetMapTransitProvider', () => {
     expect(query).toContain('highway');
     expect(query).toContain('public_transport');
   });
+
+  describe('routesForStop', () => {
+    const relations = {
+      elements: [
+        { type: 'relation', id: 148612, tags: { type: 'route', route: 'bus', ref: 'Troncal 1', name: 'T1 Guasmo - Río Daule', operator: 'Metrovía', colour: 'red' } },
+        { type: 'relation', id: 5, tags: { route: 'trolleybus' } },
+        { type: 'way', id: 9, tags: { ref: 'ignorado' } },
+      ],
+    };
+
+    it('queries relations of the stop node, parses them and caches the answer', async () => {
+      const fetcher = jest.fn(async () => new Response(JSON.stringify(relations), { status: 200 })) as unknown as typeof fetch;
+      const provider = new OpenStreetMapTransitProvider({
+        baseUrl: 'https://overpass.test/api/interpreter',
+        fetcher,
+        minRequestIntervalMs: 0,
+        now: () => new Date('2026-11-30T12:00:00.000Z'),
+      });
+
+      const first = await provider.routesForStop('node:123');
+      await provider.routesForStop('node:123');
+
+      expect(first.data).toEqual([
+        { externalId: 'relation:148612', ref: 'Troncal 1', name: 'T1 Guasmo - Río Daule', operator: 'Metrovía', colour: 'red', mode: 'BUS' },
+      ]);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      const [, init] = (fetcher as unknown as jest.Mock).mock.calls[0]!;
+      expect(decodeURIComponent(String((init as RequestInit).body))).toContain('node(123)');
+    });
+
+    it('shares one in-flight query between concurrent requests', async () => {
+      const fetcher = jest.fn(async () => new Response(JSON.stringify(relations), { status: 200 })) as unknown as typeof fetch;
+      const provider = new OpenStreetMapTransitProvider({ fetcher, minRequestIntervalMs: 0 });
+
+      const [a, b] = await Promise.all([
+        provider.routesForStop('node:77'),
+        provider.routesForStop('node:77'),
+      ]);
+
+      expect(a.data).toEqual(b.data);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not call Overpass for non-node references or injected ids', async () => {
+      const fetcher = jest.fn() as unknown as typeof fetch;
+      const provider = new OpenStreetMapTransitProvider({ fetcher, minRequestIntervalMs: 0 });
+
+      await expect(provider.routesForStop('way:5')).resolves.toMatchObject({ data: [] });
+      await expect(provider.routesForStop('node:1);out;(')).resolves.toMatchObject({ data: [] });
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+  });
 });

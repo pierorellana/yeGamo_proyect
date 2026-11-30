@@ -46,6 +46,9 @@ NOMINATIM_ENABLED=true
 NOMINATIM_USER_AGENT=yeGamo-local-dev/1.0
 OVERPASS_ENABLED=true
 OVERPASS_BASE_URL=https://overpass-api.de/api/interpreter
+# Opcional: varios servidores separados por coma; se prueban en orden. El Overpass
+# público se satura con frecuencia, un espejo evita 502/timeouts.
+# OVERPASS_BASE_URLS=https://overpass-api.de/api/interpreter,https://maps.mail.ru/osm/tools/overpass/api/interpreter
 OVERPASS_TIMEOUT_MS=20000
 OVERPASS_CACHE_TTL_MS=900000
 ```

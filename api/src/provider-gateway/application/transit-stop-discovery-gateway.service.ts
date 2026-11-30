@@ -3,9 +3,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ProviderGatewayError } from '../domain/provider.errors';
 import {
   ProviderResult,
+  TransitRouteCandidate,
   TransitStopCandidate,
   TransitStopDiscoveryInput,
   TransitStopDiscoveryProvider,
+  TransitStopRoutesProvider,
 } from '../domain/provider.ports';
 
 export const TRANSIT_STOP_DISCOVERY_PROVIDERS = Symbol(
@@ -19,11 +21,22 @@ export interface TransitStopDiscoveryResult {
   stops: TransitStopCandidate[];
 }
 
+export interface TransitStopRoutesResult {
+  providerKey: string;
+  sourceAuthorized: boolean;
+  observedAt: string | null;
+  routes: TransitRouteCandidate[];
+}
+
 export interface TransitStopDiscoveryPort {
   discover(
     input: TransitStopDiscoveryInput,
     timeoutMs?: number,
   ): Promise<TransitStopDiscoveryResult>;
+  routesForStop(
+    stopExternalId: string,
+    timeoutMs?: number,
+  ): Promise<TransitStopRoutesResult>;
 }
 
 @Injectable()
@@ -85,6 +98,49 @@ export class TransitStopDiscoveryGatewayService
       unavailable('No transit stop discovery provider returned data')
     );
   }
+
+  async routesForStop(
+    stopExternalId: string,
+    timeoutMs = 15000,
+  ): Promise<TransitStopRoutesResult> {
+    const capable = this.providers.filter(hasRoutes);
+    if (capable.length === 0) {
+      throw unavailable('No provider can list the routes of a stop');
+    }
+    let lastError: ProviderGatewayError | undefined;
+    for (const provider of capable) {
+      try {
+        const result = await withTimeout(
+          provider.routesForStop(stopExternalId),
+          timeoutMs,
+        );
+        return {
+          providerKey: result.providerKey,
+          sourceAuthorized: result.sourceAuthorized === true,
+          observedAt: result.observedAt,
+          routes: result.data,
+        };
+      } catch (error) {
+        lastError =
+          error instanceof ProviderGatewayError
+            ? error.forCapability('transit', provider.providerKey)
+            : unavailable(
+                'Provider ' + provider.providerKey + ' failed',
+                provider.providerKey,
+              );
+      }
+    }
+    throw lastError ?? unavailable('No provider returned routes');
+  }
+}
+
+function hasRoutes(
+  provider: TransitStopDiscoveryProvider,
+): provider is TransitStopDiscoveryProvider & TransitStopRoutesProvider {
+  return (
+    typeof (provider as Partial<TransitStopRoutesProvider>).routesForStop ===
+    'function'
+  );
 }
 
 function isProviderResult(
@@ -154,7 +210,7 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T
         reject(
           new ProviderGatewayError(
             'PROVIDER_TIMEOUT',
-            'Transit stop discovery timed out',
+            'Transit provider timed out',
             true,
             { capability: 'transit' },
           ),

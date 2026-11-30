@@ -14,6 +14,7 @@ import {
   TransitRoute,
   TransitStop,
   Departure,
+  StopRoute,
 } from '../domain/transit.ports';
 
 @Injectable()
@@ -53,6 +54,33 @@ export class TransitService {
     return this.transit.departures(stopId);
   }
 
+  /**
+   * Líneas que pasan por una parada (RF-021). Solo hay datos para paradas de
+   * OpenStreetMap; no incluye horarios ni posiciones (eso exige otra fuente).
+   */
+  async routesForStop(stopId: string): Promise<StopRoutesResponse> {
+    const source = await this.transit.stopSource(stopId);
+    if (source === null) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'La parada solicitada no existe.',
+        details: { resource: 'transit-stop', id: stopId },
+      });
+    }
+    if (source.provider !== 'openstreetmap' || source.externalId === '') {
+      return emptyRoutes(stopId);
+    }
+    const result = await this.discovery.routesForStop(source.externalId);
+    return {
+      stopId,
+      routes: groupRoutes(result.routes),
+      dataState: 'DEGRADED',
+      source: 'openstreetmap',
+      observedAt: result.observedAt,
+      attribution: '© OpenStreetMap contributors',
+    };
+  }
+
   async route(routeId: string): Promise<TransitRoute> {
     const route = await this.transit.route(routeId);
     if (route === null) {
@@ -75,4 +103,62 @@ function sourceProvider(providerKey: string): string {
     return 'openstreetmap';
   }
   return providerKey;
+}
+
+export interface StopRoutesResponse {
+  stopId: string;
+  routes: StopRoute[];
+  dataState: 'DEGRADED';
+  source: string | null;
+  observedAt: string | null;
+  attribution: string | null;
+}
+
+function emptyRoutes(stopId: string): StopRoutesResponse {
+  return {
+    stopId,
+    routes: [],
+    dataState: 'DEGRADED',
+    source: null,
+    observedAt: null,
+    attribution: null,
+  };
+}
+
+/** Une los dos sentidos de una misma línea (mismo ref y operador). */
+function groupRoutes(
+  candidates: {
+    externalId: string;
+    ref: string | null;
+    name: string | null;
+    operator: string | null;
+    colour: string | null;
+    mode: 'BUS' | 'TROLLEYBUS';
+  }[],
+): StopRoute[] {
+  const grouped = new Map<string, StopRoute>();
+  for (const candidate of candidates) {
+    const label = candidate.ref ?? candidate.name!;
+    const key = `${candidate.mode}|${label}|${candidate.operator ?? ''}`;
+    const existing = grouped.get(key);
+    if (existing === undefined) {
+      grouped.set(key, {
+        externalId: candidate.externalId,
+        shortName: label,
+        longName: candidate.name,
+        color: candidate.colour,
+        mode: candidate.mode,
+        operator: candidate.operator,
+        directions: candidate.name === null ? [] : [candidate.name],
+      });
+    } else if (
+      candidate.name !== null &&
+      !existing.directions.includes(candidate.name)
+    ) {
+      existing.directions.push(candidate.name);
+    }
+  }
+  return [...grouped.values()].sort((a, b) =>
+    a.shortName.localeCompare(b.shortName, 'es', { numeric: true }),
+  );
 }

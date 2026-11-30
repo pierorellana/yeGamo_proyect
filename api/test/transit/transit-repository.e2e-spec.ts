@@ -70,4 +70,41 @@ describeDatabase('Prisma transit catalog repository', () => {
       repository.departures('00000000-0000-4000-8000-000000000003'),
     ).resolves.toEqual([]);
   });
+
+  it('reports the provider reference of a stop, and null for unknown stops', async () => {
+    const externalId = `node:${Date.now()}`;
+    await repository.upsertDiscoveredStops([
+      {
+        externalId,
+        provider: 'openstreetmap',
+        name: 'Parada de prueba stopSource',
+        location: { lat: -2.1894, lon: -79.8891 },
+      },
+    ]);
+    const [stop] = await repository.nearbyStops({ lat: -2.1894, lon: -79.8891, radiusM: 30 });
+    const found = (await repository.nearbyStops({ lat: -2.1894, lon: -79.8891, radiusM: 30 }))
+      .find((candidate) => candidate.name === 'Parada de prueba stopSource') ?? stop!;
+
+    try {
+      await expect(repository.stopSource(found.id)).resolves.toEqual({
+        provider: 'openstreetmap',
+        externalId,
+      });
+    } finally {
+      // La prueba no debe dejar paradas inventadas en la base de datos.
+      await prisma.$executeRawUnsafe(
+        `DELETE FROM provider_references WHERE entity_type = 'STOP' AND entity_id = '${found.id}'::uuid`,
+      );
+      await prisma.$executeRawUnsafe(
+        `DELETE FROM transit_stops WHERE id = '${found.id}'::uuid`,
+      );
+    }
+    await expect(
+      repository.stopSource('00000000-0000-4000-8000-0000000000ff'),
+    ).resolves.toBeNull();
+    // Una parada de la semilla existe pero no tiene referencia externa.
+    await expect(
+      repository.stopSource('00000000-0000-4000-8000-000000000003'),
+    ).resolves.toEqual({ provider: '', externalId: '' });
+  });
 });

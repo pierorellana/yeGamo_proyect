@@ -6,6 +6,7 @@ import type {
   DiscoveredTransitStop,
   Departure,
   NearbyStopsInput,
+  StopSource,
   TransitAgency,
   TransitCatalogWritePort,
   TransitReadPort,
@@ -168,6 +169,28 @@ export class PrismaTransitReadRepository
         );
       }
     });
+  }
+
+  async stopSource(stopId: string): Promise<StopSource | null> {
+    const rows = await this.prisma.$queryRaw<
+      { provider: string | null; external_id: string | null }[]
+    >(Prisma.sql`
+      SELECT pr.provider, pr.external_id
+      FROM transit_stops AS s
+      LEFT JOIN LATERAL (
+        SELECT provider, external_id
+        FROM provider_references
+        WHERE entity_type = 'STOP' AND entity_id = s.id
+        ORDER BY updated_at DESC
+        LIMIT 1
+      ) AS pr ON TRUE
+      WHERE s.id = ${stopId}::uuid AND s.canonical_status = 'ACTIVE'
+      LIMIT 1
+    `);
+    const row = rows[0];
+    if (row === undefined) return null;
+    // Una parada sin referencia externa existe, pero no hay a quién preguntar.
+    return { provider: row.provider ?? '', externalId: row.external_id ?? '' };
   }
 
   // The canonical schema has no timetable/departure table yet, so returning
