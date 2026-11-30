@@ -9,6 +9,8 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import '../../env/config/app_config.dart';
 import '../design_system/yg_tokens.dart';
 import '../location/location_service.dart';
+import '../design_system/yg_motion.dart';
+import 'yg_map_icons.dart';
 import 'yg_map_style.dart';
 import 'yg_map_view.dart';
 
@@ -40,6 +42,89 @@ class YgMapLine {
   final bool dashed;
 }
 
+/// Vehículo con posición en vivo. Solo se dibuja si viene de una fuente
+/// autorizada y con marca de tiempo reciente (ADR-005); si no, se descarta.
+class YgMapVehicle {
+  const YgMapVehicle({
+    required this.id,
+    required this.latitude,
+    required this.longitude,
+    required this.observedAt,
+    required this.sourceAuthorized,
+    this.line,
+    this.bearing,
+  });
+
+  final String id;
+  final double latitude;
+  final double longitude;
+  final DateTime? observedAt;
+  final bool sourceAuthorized;
+  final String? line;
+  final double? bearing;
+
+  static const maxAge = Duration(seconds: 60);
+
+  bool isLive(DateTime now) =>
+      sourceAuthorized &&
+      observedAt != null &&
+      !observedAt!.isAfter(now.add(const Duration(seconds: 5))) &&
+      now.difference(observedAt!) <= maxAge;
+}
+
+/// GeoJSON de los vehículos que cumplen las reglas de «en vivo».
+Map<String, dynamic> ygVehicleCollection(List<YgMapVehicle> vehicles, DateTime now) => <String, dynamic>{
+  'type': 'FeatureCollection',
+  'features': [
+    for (final v in vehicles)
+      if (v.isLive(now))
+        <String, dynamic>{
+          'type': 'Feature',
+          'id': v.id,
+          'geometry': <String, dynamic>{
+            'type': 'Point',
+            'coordinates': <double>[v.longitude, v.latitude],
+          },
+          'properties': <String, dynamic>{
+            if (v.line != null) 'line': v.line,
+            if (v.bearing != null) 'bearing': v.bearing,
+          },
+        },
+  ],
+};
+
+/// Tramo inicial de una polilínea (`t` de 0 a 1 de su longitud); alimenta la
+/// animación de trazado de la ruta.
+List<GeoCoordinate> ygPartialLine(List<GeoCoordinate> line, double t) {
+  if (line.length < 2 || t >= 1) return line;
+  if (t <= 0) return <GeoCoordinate>[line.first, line.first];
+  double dist(GeoCoordinate a, GeoCoordinate b) {
+    final dy = b.latitude - a.latitude;
+    final dx = (b.longitude - a.longitude) * cos(a.latitude * pi / 180);
+    return sqrt(dx * dx + dy * dy);
+  }
+  var total = 0.0;
+  for (var i = 1; i < line.length; i++) {
+    total += dist(line[i - 1], line[i]);
+  }
+  var remaining = total * t;
+  final out = <GeoCoordinate>[line.first];
+  for (var i = 1; i < line.length; i++) {
+    final seg = dist(line[i - 1], line[i]);
+    if (seg >= remaining) {
+      final f = seg == 0 ? 0.0 : remaining / seg;
+      out.add(GeoCoordinate(
+        latitude: line[i - 1].latitude + (line[i].latitude - line[i - 1].latitude) * f,
+        longitude: line[i - 1].longitude + (line[i].longitude - line[i - 1].longitude) * f,
+      ));
+      return out;
+    }
+    remaining -= seg;
+    out.add(line[i]);
+  }
+  return out;
+}
+
 class YgRealMap extends StatefulWidget {
   const YgRealMap({
     super.key,
@@ -49,6 +134,7 @@ class YgRealMap extends StatefulWidget {
     required this.mapController,
     this.points = const <YgMapPoint>[],
     this.lines = const <YgMapLine>[],
+    this.vehicles = const <YgMapVehicle>[],
     this.onTap,
     this.focusTarget,
     this.focusRequestVersion = 0,
@@ -60,6 +146,9 @@ class YgRealMap extends StatefulWidget {
   final YgMapController mapController;
   final List<YgMapPoint> points;
   final List<YgMapLine> lines;
+
+  /// Vehículos en vivo (hoy ninguna fuente autorizada los entrega).
+  final List<YgMapVehicle> vehicles;
 
   /// Toque sobre el mapa con coordenadas válidas (selección de ubicación).
   final ValueChanged<GeoCoordinate>? onTap;
@@ -84,15 +173,38 @@ class _YgRealMapState extends State<YgRealMap> {
   bool _dynamicLayersAdded = false;
   bool _mapUnavailable = false;
   bool _usingFallbackStyle = false;
+  bool _imagesAdded = false;
+  bool _reduceMotion = false;
   int _lastFocusRequestVersion = 0;
+  GeoCoordinate? _mePosition;
+  final Set<String> _pills = <String>{};
+  Timer? _pulseTimer;
+  Timer? _routeTimer;
+  Timer? _locationTimer;
+  bool _pulseOut = false;
+  String _routeKey = '';
+
+  /// Inclinación de la cámara (el prototipo muestra el mapa en perspectiva).
+  static const double _tilt = 38;
 
   bool get _hasRemoteStyle => widget.config.mapStyleUrl.trim().isNotEmpty;
 
-  bool get _usesFallbackStyle => !_hasRemoteStyle || _usingFallbackStyle;
+  /// Estilo propio «Bosque claro» (vectorial) salvo que se configure otro.
+  bool get _branded => !_hasRemoteStyle && !_usingFallbackStyle;
 
-  String get _styleString => _usesFallbackStyle
-      ? YgMapStyle.fallback(tileUrl: widget.config.mapTileUrl)
-      : widget.config.mapStyleUrl;
+  /// Respaldo raster de OSM si el estilo vectorial no carga.
+  bool get _usesFallbackStyle => _usingFallbackStyle;
+
+  String get _styleString {
+    if (_usingFallbackStyle) {
+      return YgMapStyle.fallback(tileUrl: widget.config.mapTileUrl);
+    }
+    return _hasRemoteStyle ? widget.config.mapStyleUrl : _brandedStyle;
+  }
+
+  late final String _brandedStyle = YgMapStyle.branded();
+
+  double get _initialTilt => _branded ? _tilt : 0;
 
   @override
   void initState() {
@@ -100,6 +212,19 @@ class _YgRealMapState extends State<YgRealMap> {
     _attachNativeCamera();
     _loadLocation();
     _scheduleStyleFallback();
+    _locationTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (mounted && widget.view.locOn) _loadLocation(recenter: false);
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = YgMotionScope.reduced(context);
+    if (reduced != _reduceMotion) {
+      _reduceMotion = reduced;
+      _startPulse();
+    }
   }
 
   @override
@@ -110,7 +235,12 @@ class _YgRealMapState extends State<YgRealMap> {
       _attachNativeCamera();
     }
     if (!oldWidget.view.locOn && widget.view.locOn) _loadLocation();
-    if (oldWidget.points != widget.points) _updateSources();
+    if (oldWidget.points != widget.points ||
+        oldWidget.lines != widget.lines ||
+        oldWidget.vehicles != widget.vehicles ||
+        oldWidget.view.mode != widget.view.mode) {
+      _updateSources();
+    }
     if (oldWidget.focusRequestVersion != widget.focusRequestVersion) {
       _focusMap();
     }
@@ -145,44 +275,117 @@ class _YgRealMapState extends State<YgRealMap> {
         ? await widget.locationService.currentPosition()
         : null;
     final target = position ?? _center;
-    await controller.animateCamera(
-      CameraUpdate.newLatLngZoom(
-        LatLng(target.latitude, target.longitude),
-        position == null ? 12.5 : 13,
+    await _flyTo(controller, target, position == null ? 12.5 : 13);
+  }
+
+  Future<void> _flyTo(MapLibreMapController controller, GeoCoordinate target, double zoom) {
+    return controller.animateCamera(
+      CameraUpdate.newCameraPosition(
+        CameraPosition(
+          target: LatLng(target.latitude, target.longitude),
+          zoom: zoom,
+          tilt: _initialTilt,
+        ),
       ),
+      duration: const Duration(milliseconds: 900),
     );
   }
 
   void _scheduleStyleFallback() {
-    if (!_hasRemoteStyle) return;
     _styleFallbackTimer = Timer(const Duration(seconds: 8), () {
       if (!mounted || _styleLoaded || _usingFallbackStyle) return;
       setState(() {
         _usingFallbackStyle = true;
         _styleLoaded = false;
         _dynamicLayersAdded = false;
+        _imagesAdded = false;
         _mapUnavailable = false;
       });
     });
   }
 
-  Future<void> _loadLocation() async {
+  Future<void> _loadLocation({bool recenter = true}) async {
     if (!widget.view.locOn) return;
     final position = await widget.locationService.currentPosition();
     if (!mounted || position == null) return;
     _locationGranted = true;
     _center = position;
+    _mePosition = position;
     final controller = _controller;
-    if (controller != null) {
-      await controller.animateCamera(
-        CameraUpdate.newLatLngZoom(
-          LatLng(position.latitude, position.longitude),
-          13,
-        ),
-      );
-    } else {
+    if (controller == null) {
       setState(() {});
+      return;
     }
+    if (recenter) await _flyTo(controller, position, 13);
+    await _updateMe(controller);
+  }
+
+  /// Punto del usuario y halo; solo existe con una posición real.
+  Future<void> _updateMe(MapLibreMapController controller) async {
+    if (!_branded || !_styleLoaded) return;
+    final position = _mePosition;
+    final inJourney = widget.view.mode == YgMapMode.active || widget.view.mode == YgMapMode.getoff;
+    try {
+      if (inJourney) await _ensurePill(controller, 'tú');
+      await controller.setGeoJsonSource('yegamo-me', <String, dynamic>{
+        'type': 'FeatureCollection',
+        'features': [
+          if (position != null && widget.view.locOn)
+            <String, dynamic>{
+              'type': 'Feature',
+              'geometry': <String, dynamic>{
+                'type': 'Point',
+                'coordinates': <double>[position.longitude, position.latitude],
+              },
+              'properties': <String, dynamic>{if (inJourney) 'label': 'tú'},
+            },
+        ],
+      });
+    } on Exception {
+      // El punto es decorativo; si falla no se declara el mapa caído.
+    }
+  }
+
+  Future<void> _ensurePill(MapLibreMapController controller, String label) async {
+    if (!_pills.add(label)) return;
+    await controller.addImage('yg-pill-$label', await YgMapIcons.pill(label));
+  }
+
+  Future<void> _addImages(MapLibreMapController controller) async {
+    final images = <String, Future<Uint8List>>{
+      YgMapStyle.stopIcon: YgMapIcons.stop(),
+      YgMapStyle.placeIcon: YgMapIcons.place(),
+      YgMapStyle.originIcon: YgMapIcons.origin(),
+      YgMapStyle.destinationIcon: YgMapIcons.destination(),
+      'yg-bus': YgMapIcons.bus(),
+    };
+    for (final entry in images.entries) {
+      await controller.addImage(entry.key, await entry.value);
+    }
+    _pills.clear();
+    _imagesAdded = true;
+  }
+
+  /// El halo del usuario «respira» con transiciones nativas (sin repintar en Dart).
+  void _startPulse() {
+    _pulseTimer?.cancel();
+    if (_reduceMotion || !_branded) return;
+    _pulseTimer = Timer.periodic(const Duration(milliseconds: 1400), (_) async {
+      final controller = _controller;
+      if (!mounted || controller == null || !_styleLoaded || _mePosition == null) return;
+      _pulseOut = !_pulseOut;
+      try {
+        await controller.setLayerProperties(
+          'yegamo-me-halo',
+          CircleLayerProperties(
+            circleRadius: _pulseOut ? 26 : 12,
+            circleOpacity: _pulseOut ? .05 : .3,
+          ),
+        );
+      } on Exception {
+        // decorativo
+      }
+    });
   }
 
   void _onMapCreated(MapLibreMapController controller) {
@@ -199,9 +402,7 @@ class _YgRealMapState extends State<YgRealMap> {
       return;
     }
     _lastFocusRequestVersion = widget.focusRequestVersion;
-    await controller.animateCamera(
-      CameraUpdate.newLatLngZoom(LatLng(target.latitude, target.longitude), 15),
-    );
+    await _flyTo(controller, target, 15);
   }
 
   Future<void> _onStyleLoaded() async {
@@ -210,7 +411,11 @@ class _YgRealMapState extends State<YgRealMap> {
     final controller = _controller;
     if (controller == null) return;
     try {
-      if (!_usesFallbackStyle && !_dynamicLayersAdded) {
+      if (_branded && !_imagesAdded) {
+        await _addImages(controller);
+        _startPulse();
+      }
+      if (!_usesFallbackStyle && !_branded && !_dynamicLayersAdded) {
         await controller.addGeoJsonSource(
           'yegamo-stops',
           _featureCollection(YgMapPointKind.stop),
@@ -282,7 +487,8 @@ class _YgRealMapState extends State<YgRealMap> {
     if (!_styleLoaded) return;
     final controller = _controller;
     if (controller == null) return;
-    if (!_usesFallbackStyle && !_dynamicLayersAdded) return;
+    if (!_usesFallbackStyle && !_branded && !_dynamicLayersAdded) return;
+    if (_branded && !_imagesAdded) return;
     try {
       await controller.setGeoJsonSource(
         'yegamo-stops',
@@ -292,18 +498,59 @@ class _YgRealMapState extends State<YgRealMap> {
         'yegamo-places',
         _featureCollection(YgMapPointKind.place),
       );
-      await controller.setGeoJsonSource('yegamo-routes', _lineCollection());
+      await _setRoutes(controller);
       await controller.setGeoJsonSource(
         'yegamo-endpoints',
         _featureCollection(YgMapPointKind.origin, YgMapPointKind.destination),
       );
+      if (_branded) {
+        await _updateMe(controller);
+        await _updateVehicles(controller);
+      }
       await _fitRoute(controller);
     } on Exception {
       if (mounted) setState(() => _mapUnavailable = true);
     }
   }
 
-  Map<String, dynamic> _lineCollection() => <String, dynamic>{
+  /// Vehículos: solo los de una fuente autorizada y recientes llegan al mapa.
+  Future<void> _updateVehicles(MapLibreMapController controller) async {
+    final now = DateTime.now();
+    for (final vehicle in widget.vehicles) {
+      final line = vehicle.line;
+      if (line != null && vehicle.isLive(now)) await _ensurePill(controller, line);
+    }
+    await controller.setGeoJsonSource('yegamo-vehicles', ygVehicleCollection(widget.vehicles, now));
+  }
+
+  /// La ruta se traza con una animación corta; con «reducir movimiento» aparece completa.
+  Future<void> _setRoutes(MapLibreMapController controller) async {
+    final key = widget.lines
+        .map((l) => '${l.id}:${l.coordinates.length}:${l.coordinates.firstOrNull?.latitude}')
+        .join('|');
+    if (_routeTimer?.isActive ?? false) return;
+    final fresh = key != _routeKey;
+    _routeKey = key;
+    if (!fresh || !_branded || _reduceMotion || widget.lines.isEmpty) {
+      await controller.setGeoJsonSource('yegamo-routes', _lineCollection());
+      return;
+    }
+    const steps = 16;
+    var step = 0;
+    _routeTimer = Timer.periodic(const Duration(milliseconds: 45), (timer) async {
+      step += 1;
+      final progress = Curves.easeOutCubic.transform((step / steps).clamp(0.0, 1.0));
+      if (step >= steps) timer.cancel();
+      if (!mounted || _controller == null) return;
+      try {
+        await _controller!.setGeoJsonSource('yegamo-routes', _lineCollection(progress: progress));
+      } on Exception {
+        timer.cancel();
+      }
+    });
+  }
+
+  Map<String, dynamic> _lineCollection({double progress = 1}) => <String, dynamic>{
     'type': 'FeatureCollection',
     'features': widget.lines
         .where((line) => line.coordinates.length >= 2)
@@ -314,7 +561,7 @@ class _YgRealMapState extends State<YgRealMap> {
             'geometry': <String, dynamic>{
               'type': 'LineString',
               'coordinates': [
-                for (final c in line.coordinates) <double>[c.longitude, c.latitude],
+                for (final c in ygPartialLine(line.coordinates, progress)) <double>[c.longitude, c.latitude],
               ],
             },
             'properties': <String, dynamic>{'dashed': line.dashed},
@@ -353,6 +600,15 @@ class _YgRealMapState extends State<YgRealMap> {
         bottom: 320,
       ),
     );
+    final camera = controller.cameraPosition;
+    if (_branded && camera != null) {
+      await controller.animateCamera(
+        CameraUpdate.newCameraPosition(
+          CameraPosition(target: camera.target, zoom: camera.zoom, tilt: _tilt, bearing: camera.bearing),
+        ),
+        duration: const Duration(milliseconds: 600),
+      );
+    }
   }
 
   Map<String, dynamic> _featureCollection(
@@ -384,6 +640,9 @@ class _YgRealMapState extends State<YgRealMap> {
   @override
   void dispose() {
     _styleFallbackTimer?.cancel();
+    _pulseTimer?.cancel();
+    _routeTimer?.cancel();
+    _locationTimer?.cancel();
     widget.mapController.detachNativeCamera();
     super.dispose();
   }
@@ -401,6 +660,7 @@ class _YgRealMapState extends State<YgRealMap> {
             initialCameraPosition: CameraPosition(
               target: LatLng(_center.latitude, _center.longitude),
               zoom: 12.5,
+              tilt: _initialTilt,
             ),
             onMapCreated: _onMapCreated,
             onMapClick: (_, latLng) {
@@ -421,28 +681,50 @@ class _YgRealMapState extends State<YgRealMap> {
             tiltGesturesEnabled: true,
             doubleClickZoomEnabled: true,
             dragEnabled: true,
-            myLocationEnabled: _locationGranted && widget.view.locOn,
+            // El punto del usuario lo dibuja yeGamo con su paleta; el nativo solo en estilos remotos.
+            myLocationEnabled: !_branded && _locationGranted && widget.view.locOn,
             logoEnabled: false,
             compassEnabled: false,
             attributionButtonPosition: AttributionButtonPosition.bottomLeft,
             attributionButtonMargins: const Point<num>(16, 44),
             foregroundLoadColor: Colors.transparent,
           ),
-          if (_usesFallbackStyle)
+          // Bruma del horizonte: la perspectiva se funde con el fondo, como en el prototipo.
+          if (_branded)
             const Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: 220,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xF2EEF1EC), Color(0x00EEF1EC)],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (_branded || _usesFallbackStyle)
+            Positioned(
               left: 12,
               bottom: 8,
               child: IgnorePointer(
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
+                  decoration: const BoxDecoration(
                     color: Color(0xCCF4F5F1),
                     borderRadius: BorderRadius.all(Radius.circular(4)),
                   ),
                   child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                     child: Text(
-                      '© OpenStreetMap contributors',
-                      style: TextStyle(fontSize: 10, color: YgColors.text2),
+                      _branded
+                          ? 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap'
+                          : '© OpenStreetMap contributors',
+                      style: const TextStyle(fontSize: 10, color: YgColors.text2),
                     ),
                   ),
                 ),
