@@ -322,7 +322,16 @@ class _Body extends StatelessWidget {
                     key: ValueKey('nearby_stop_${stops[i].id}'),
                     stop: stops[i],
                     selected: i == selected,
-                    onTap: () => onPick(i),
+                    onTap: () {
+                      onPick(i);
+                      context.read<NearbyViewModel>().loadRoutes(stops[i].id);
+                    },
+                    routes: context.watch<NearbyViewModel>().routesFor(
+                      stops[i].id,
+                    ),
+                    onRetryRoutes: () => context
+                        .read<NearbyViewModel>()
+                        .loadRoutes(stops[i].id, force: true),
                   ),
                 ),
               ),

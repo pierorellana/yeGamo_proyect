@@ -10,6 +10,31 @@ String nearbyDistanceLabel(NearbyStop stop) => stop.distanceM == null
     ? '${(stop.distanceM! / 1000).toStringAsFixed(1).replaceAll('.', ',')} km'
     : '${stop.distanceM!.round()} m';
 
+String nearbyWalkLabel(NearbyStop stop) {
+  final minutes = walkingMinutes(stop.distanceM);
+  return minutes == null ? '' : '≈ $minutes min a pie';
+}
+
+/// Color de la línea desde el tag `colour` de OSM (nombre CSS básico o #RRGGBB).
+Color? stopLineColor(String? value) {
+  if (value == null) return null;
+  final text = value.trim().toLowerCase();
+  final hex = RegExp(r'^#([0-9a-f]{6})$').firstMatch(text);
+  if (hex != null) return Color(0xFF000000 | int.parse(hex.group(1)!, radix: 16));
+  return switch (text) {
+    'red' => const Color(0xFFD32F2F),
+    'blue' => const Color(0xFF1976D2),
+    'green' => const Color(0xFF388E3C),
+    'yellow' => const Color(0xFFF9A825),
+    'orange' => const Color(0xFFEF6C00),
+    'purple' => const Color(0xFF7B1FA2),
+    'brown' => const Color(0xFF6D4C41),
+    'black' => const Color(0xFF212121),
+    'gray' || 'grey' => const Color(0xFF757575),
+    _ => null,
+  };
+}
+
 String nearbySourceLabel(NearbyStop stop) =>
     stop.source == 'openstreetmap' ? 'OpenStreetMap' : 'Fuente no especificada';
 
@@ -22,11 +47,17 @@ class NearbyStopCard extends StatelessWidget {
     required this.stop,
     required this.selected,
     required this.onTap,
+    this.routes,
+    this.onRetryRoutes,
   });
 
   final NearbyStop stop;
   final bool selected;
   final VoidCallback onTap;
+
+  /// Líneas de la parada (RF-021); solo se muestran con la tarjeta seleccionada.
+  final StopRoutesState? routes;
+  final VoidCallback? onRetryRoutes;
 
   @override
   Widget build(BuildContext context) {
@@ -76,7 +107,13 @@ class NearbyStopCard extends StatelessWidget {
                           style: YgText.sub.copyWith(letterSpacing: -.15),
                         ),
                         const SizedBox(height: 2),
-                        Text(nearbyDistanceLabel(stop), style: YgText.meta),
+                        Text(
+                          [
+                            nearbyDistanceLabel(stop),
+                            nearbyWalkLabel(stop),
+                          ].where((part) => part.isNotEmpty).join(' · '),
+                          style: YgText.meta,
+                        ),
                         Text(
                           nearbySourceLabel(stop),
                           style: YgText.meta.copyWith(color: YgColors.text3),
@@ -94,6 +131,12 @@ class NearbyStopCard extends StatelessWidget {
               ),
             ),
           ),
+          if (selected)
+            _StopLines(
+              key: ValueKey('nearby_lines_${stop.id}'),
+              state: routes,
+              onRetry: onRetryRoutes,
+            ),
           Container(
             constraints: const BoxConstraints(minHeight: 56),
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -149,6 +192,135 @@ class NearbyLegend extends StatelessWidget {
           YgEstLabel(text: 'Estimado · datos con fecha'),
           YgSchedLabel(text: 'Programado · frecuencia'),
         ],
+      ),
+    );
+  }
+}
+
+
+/// Líneas de la parada: chips con el color de OSM, aviso honesto si no hay
+/// datos y reintento si la consulta falló. Nunca muestra horarios.
+class _StopLines extends StatelessWidget {
+  const _StopLines({super.key, required this.state, required this.onRetry});
+
+  final StopRoutesState? state;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = state;
+    final Widget content;
+    if (current == null || current.phase == StopRoutesPhase.loading) {
+      content = Row(
+        children: [
+          const YgSpinner(size: 14, width: 2),
+          const SizedBox(width: 8),
+          Text('Consultando líneas…', style: YgText.meta),
+        ],
+      );
+    } else if (current.phase == StopRoutesPhase.failed) {
+      content = Row(
+        children: [
+          Expanded(
+            child: Text(
+              'No pudimos consultar las líneas ahora.',
+              style: YgText.meta,
+            ),
+          ),
+          if (onRetry != null)
+            YgButton(
+              key: const ValueKey('nearby_lines_retry'),
+              label: 'Reintentar',
+              size: YgButtonSize.sm,
+              variant: YgButtonVariant.secondary,
+              onPressed: onRetry,
+            ),
+        ],
+      );
+    } else if (current.lines.isEmpty) {
+      content = Text(
+        'OpenStreetMap no registra líneas para esta parada.',
+        style: YgText.meta,
+      );
+    } else {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final line in current.lines)
+                _LineChip(
+                  key: ValueKey('nearby_line_${line.shortName}'),
+                  line: line,
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Líneas según OpenStreetMap · sin horarios',
+            style: YgText.meta.copyWith(color: YgColors.text3),
+          ),
+        ],
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: YgColors.divider)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const YgOverline('Líneas'),
+          const SizedBox(height: 8),
+          content,
+        ],
+      ),
+    );
+  }
+}
+
+class _LineChip extends StatelessWidget {
+  const _LineChip({super.key, required this.line});
+
+  final StopLine line;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = stopLineColor(line.color);
+    return Semantics(
+      label: [
+        'Línea ${line.shortName}',
+        if (line.directions.isNotEmpty) line.directions.join(', '),
+      ].join('. '),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: YgColors.fill3,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (color != null) ...[
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              line.shortName,
+              style: YgText.meta.copyWith(
+                fontWeight: FontWeight.w600,
+                color: YgColors.text,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

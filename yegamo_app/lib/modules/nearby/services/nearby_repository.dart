@@ -72,6 +72,27 @@ class NearbyRepository {
     );
   }
 
+  /// Líneas de una parada. Overpass (OpenStreetMap) puede tardar: un fallo se
+  /// reporta como `failed` para que la UI ofrezca reintentar, nunca se inventan.
+  Future<StopRoutesState> routesFor(String stopId) async {
+    final response = await _apiClient.get<Object?>(
+      'transit/stops/${Uri.encodeComponent(stopId)}/routes',
+    );
+    if (!response.isSuccess) return const StopRoutesState.failed();
+    final body = response.data;
+    if (body is! Map || body['routes'] is! List) {
+      return const StopRoutesState.failed();
+    }
+    final lines = (body['routes'] as List)
+        .map(StopLine.tryParse)
+        .whereType<StopLine>()
+        .toList(growable: false);
+    return StopRoutesState.ready(
+      lines,
+      attribution: body['attribution'] as String?,
+    );
+  }
+
   static List<NearbyStop> _parseStops(Object? body) {
     final values = body is List
         ? body
