@@ -20,6 +20,8 @@ void main() {
   testWidgets('recorrido real en dispositivo', (tester) async {
     final originalOnError = FlutterError.onError;
     FlutterError.onError = (details) {
+      // Artefacto del propio arnés de pruebas, no de la app.
+      if (details.exceptionAsString().contains('SemanticsHandle')) return;
       findings.add('FLUTTER_ERROR: ${details.exceptionAsString()}');
       // ignore: avoid_print
       print('FLUTTER_ERROR: ${details.exceptionAsString()}');
@@ -38,7 +40,7 @@ void main() {
       }
     }
 
-    const keyShots = {'04_inicio','06_busqueda_resultados','07b_cercanos_15s_despues','09b_planificador_lleno','10_alternativas','11_salida','12_aviso_salida','14_viaje_activo','15_viaje_ubicacion','18_inicio_tras_viaje','19_tab_Avisos','20_ajustes'};
+    const keyShots = {'04_inicio','07b_cercanos_15s_despues','09b_planificador_lleno','10_alternativas','14_viaje_activo','18_inicio_tras_viaje','21_modal_con_teclado','22_planificador_con_teclado'};
 
     Future<void> snap(String name) async {
       await wait(tester, 0.6);
@@ -72,14 +74,31 @@ void main() {
       return true;
     }
 
+    TextField? textFieldOf(Finder f) {
+      if (f.evaluate().isEmpty) return null;
+      final d = find.descendant(of: f, matching: find.byType(TextField));
+      if (d.evaluate().isNotEmpty) return tester.widget<TextField>(d.first);
+      final w = f.evaluate().first.widget;
+      return w is TextField ? w : null;
+    }
+
+    Future<void> setText(String key, String text) async {
+      final tf = textFieldOf(find.byKey(ValueKey(key)));
+      if (tf?.controller == null) {
+        findings.add('SIN_CONTROLADOR: $key');
+        return;
+      }
+      tf!.controller!.text = text; // dispara los mismos listeners que escribir
+      await wait(tester, 0.4);
+    }
+
     Future<void> enter(String key, String text) async {
       final f = find.byKey(ValueKey(key));
       if (f.evaluate().isEmpty) {
         findings.add('MISSING_WIDGET: $key');
         return;
       }
-      await tester.enterText(f.first, text);
-      await wait(tester, 0.4);
+      await setText(key, text);
     }
 
     bool hasText(String t) => find.textContaining(t).evaluate().isNotEmpty;
@@ -154,14 +173,20 @@ void main() {
       await tester.ensureVisible(field.first);
       await tester.tap(field.first, warnIfMissed: false);
       await wait(tester, 0.4);
-      await tester.enterText(field.first, query);
-      await wait(tester, 0.4);
-      await tester.testTextInput.receiveAction(TextInputAction.search);
-      await wait(tester, 6);
-      await snap(shot);
+      await setText(fieldKey, query);
+      // El teclado real del dispositivo no admite receiveAction: se invoca el
+      // mismo onSubmitted que dispara la tecla "Buscar".
+      textFieldOf(field)?.onSubmitted?.call(query);
       final place = find.byWidgetPredicate(
         (w) => w.key is ValueKey && (w.key! as ValueKey).value.toString().startsWith('planner_place_'),
       );
+      final sw = Stopwatch()..start();
+      while (place.evaluate().isEmpty && sw.elapsed < const Duration(seconds: 25)) {
+        await wait(tester, 0.5);
+      }
+      // ignore: avoid_print
+      print('PLACE_SEARCH[$fieldKey] rows=${place.evaluate().length} in ${sw.elapsed.inMilliseconds}ms');
+      await snap(shot);
       if (place.evaluate().isEmpty) {
         findings.add('PLANNER_SIN_SUGERENCIAS[$fieldKey]: la búsqueda "$query" no devolvió filas seleccionables');
       } else {
@@ -170,6 +195,9 @@ void main() {
       }
     }
 
+    await tester.tap(find.byKey(const ValueKey('planner_destination')).first, warnIfMissed: false);
+    await wait(tester, 2.5);
+    await snap('22_planificador_con_teclado');
     await pickPlace('planner_origin', 'Parque Centenario Guayaquil', '08b_origen_sugerencias');
     await pickPlace('planner_destination', 'Malecon 2000 Guayaquil', '09_destino_sugerencias');
     await snap('09b_planificador_lleno');
@@ -223,6 +251,30 @@ void main() {
     nav.pushNamed(AppRoutes.settings);
     await wait(tester, 2);
     await snap('20_ajustes');
+    nav.popUntil((r) => r.isFirst);
+    await wait(tester, 1);
+
+    // Teclado dentro de un modal real (Guardados > Añadir Casa).
+    final savedTab = find.text('Guardados');
+    if (savedTab.evaluate().isNotEmpty) {
+      await tester.tap(savedTab.last, warnIfMissed: false);
+      await wait(tester, 2);
+      final add = find.text('Añadir Casa');
+      if (add.evaluate().isNotEmpty) {
+        await tester.tap(add.first, warnIfMissed: false);
+        await wait(tester, 2);
+        final field = find.byType(TextField);
+        if (field.evaluate().isNotEmpty) {
+          await tester.tap(field.last, warnIfMissed: false);
+          await wait(tester, 2.5);
+          await snap('21_modal_con_teclado');
+        } else {
+          findings.add('MODAL_SIN_CAMPO: Añadir Casa no mostró un campo de texto');
+        }
+        nav.pop();
+        await wait(tester, 1);
+      }
+    }
 
     // Heurísticas de honestidad: nada de datos simulados ni "EN VIVO".
     for (final entry in screens.entries) {

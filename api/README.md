@@ -98,6 +98,7 @@ Ninguna lleva secretos en el repositorio; `api/.env` está ignorado por git.
 | `DEMO_PROVIDER_ENABLED` | `true` solo fuera de producción: planificador fixture (tramos a pie, `DEGRADED`) | `false` |
 | `OVERPASS_*`, `NOMINATIM_*` | Descubrimiento de paradas y geocodificación OSM (ver ADR-010) | ver arriba |
 | `WORKERS_ENABLED` | `true` activa el scheduler en proceso (avisos, entrega, salud de proveedores, retención) | `false` |
+| `HTTP_ACCESS_LOG` | `true` imprime método, ruta, nombres de parámetros (nunca valores), estado y duración de cada petición; solo diagnóstico | `false` |
 | `WORKER_ALERTS_INTERVAL_MS`, `WORKER_DELIVERY_INTERVAL_MS`, `WORKER_HEALTH_INTERVAL_MS`, `WORKER_RETENTION_INTERVAL_MS` | Periodicidad de cada job (mín. 1000) | 30 s / 60 s / 5 min / 1 h |
 | `RATE_LIMIT_PER_MINUTE` | Solicitudes por IP y minuto (`0` desactiva) | `120` |
 | `RATE_LIMIT_PLAN_PER_MINUTE` | Límite de `POST /v1/journeys/plan` | `20` |

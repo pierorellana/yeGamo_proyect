@@ -35,6 +35,8 @@ class _PlannerPageState extends State<PlannerPage> {
   String? _originLabel;
   String? _destinationLabel;
   _PlannerField? _activeField;
+  // Campo cuya búsqueda ya se ejecutó: antes de eso no hay nada que reportar.
+  _PlannerField? _searchedField;
   bool _routeArgumentsRead = false;
 
   static const _margins = [0, 5, 10, 15];
@@ -117,20 +119,30 @@ class _PlannerPageState extends State<PlannerPage> {
   }
 
   void _onOriginChanged() {
-    if (_originLabel != _originController.text) _originPoint = null;
+    if (_originLabel != _originController.text) {
+      _originPoint = null;
+      if (_searchedField == _PlannerField.origin) _searchedField = null;
+    }
     _refresh();
   }
 
   void _onDestinationChanged() {
     if (_destinationLabel != _destinationController.text) {
       _destinationPoint = null;
+      if (_searchedField == _PlannerField.destination) _searchedField = null;
     }
     _refresh();
   }
 
   Future<void> _loadCurrentOrigin() async {
     final position = await context.read<LocationService>().currentPosition();
-    if (!mounted || position == null || _originPoint != null) return;
+    // Un fix tardío no debe pisar lo que la persona ya escribió o eligió.
+    if (!mounted ||
+        position == null ||
+        _originPoint != null ||
+        _originController.text.trim().isNotEmpty) {
+      return;
+    }
     _originLabel = 'Mi ubicación';
     _originController.text = _originLabel!;
     _originPoint = JourneyPoint(
@@ -200,6 +212,7 @@ class _PlannerPageState extends State<PlannerPage> {
     }
     setState(() {
       _activeField = field;
+      _searchedField = field;
       _inputError = null;
     });
     FocusScope.of(context).unfocus();
@@ -314,6 +327,7 @@ class _PlannerPageState extends State<PlannerPage> {
           _PlaceSuggestions(
             field: _activeField!,
             search: search,
+            searched: _searchedField == _activeField,
             onSelect: _selectPlace,
           ),
         ],
@@ -710,15 +724,25 @@ class _PlaceSuggestions extends StatelessWidget {
   const _PlaceSuggestions({
     required this.field,
     required this.search,
+    required this.searched,
     required this.onSelect,
   });
 
   final _PlannerField field;
   final SearchViewModel search;
+  final bool searched;
   final void Function(_PlannerField field, PlaceResult place) onSelect;
 
   @override
   Widget build(BuildContext context) {
+    if (!searched && !search.loading) {
+      // Aún no se buscó: decir "Sin resultados" aquí sería falso.
+      return const YgBanner(
+        title: 'Busca un lugar',
+        message: 'Escribe una dirección o lugar y pulsa Buscar en el teclado.',
+        icon: YgIcons.buscar,
+      );
+    }
     if (search.loading) {
       return const Padding(
         padding: EdgeInsets.all(16),

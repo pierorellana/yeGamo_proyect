@@ -175,6 +175,19 @@ void main() {
     },
   );
 
+  testWidgets('focusing a field never claims "Sin resultados" before searching', (
+    tester,
+  ) async {
+    await _openPlanner(tester, (_) async => jsonResponse(validPlanBody()));
+    await tester.tap(find.byKey(const ValueKey('planner_destination')));
+    await _pumpFor(tester, 400);
+    expect(find.text('Sin resultados'), findsNothing);
+    expect(find.text('Busca un lugar'), findsOneWidget);
+
+    await _selectAddress(tester, 'planner_destination', 'destino', 'place-destino');
+    expect(find.text('Sin resultados'), findsNothing);
+  });
+
   testWidgets('alternatives never says live without authorized source', (
     tester,
   ) async {
