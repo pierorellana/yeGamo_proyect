@@ -35,7 +35,8 @@ if ! curl -fsS -m 20 -o /dev/null "$API/v1/health"; then
   echo "ERROR: la API no responde en $API/v1/health (¿túnel caído?)." >&2
   exit 3
 fi
-if ! xcrun devicectl list devices 2>/dev/null | grep -q "$DEVICE\|connected"; then
+# Comprueba este dispositivo concreto (no «cualquiera conectado»).
+if ! xcrun devicectl device info details --device "$DEVICE" >/dev/null 2>&1; then
   echo "ERROR: el dispositivo $DEVICE no está conectado/desbloqueado." >&2
   exit 4
 fi

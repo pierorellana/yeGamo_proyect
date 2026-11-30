@@ -185,7 +185,7 @@ class _YgRealMapState extends State<YgRealMap> {
   String _routeKey = '';
 
   /// Inclinación de la cámara (el prototipo muestra el mapa en perspectiva).
-  static const double _tilt = 38;
+  static const double _tilt = 52;
 
   bool get _hasRemoteStyle => widget.config.mapStyleUrl.trim().isNotEmpty;
 
@@ -275,7 +275,7 @@ class _YgRealMapState extends State<YgRealMap> {
         ? await widget.locationService.currentPosition()
         : null;
     final target = position ?? _center;
-    await _flyTo(controller, target, position == null ? 12.5 : 13);
+    await _flyTo(controller, target, position == null ? 12.5 : 14.2);
   }
 
   Future<void> _flyTo(MapLibreMapController controller, GeoCoordinate target, double zoom) {
@@ -316,7 +316,7 @@ class _YgRealMapState extends State<YgRealMap> {
       setState(() {});
       return;
     }
-    if (recenter) await _flyTo(controller, position, 13);
+    if (recenter) await _flyTo(controller, position, 14.2);
     await _updateMe(controller);
   }
 
@@ -414,6 +414,11 @@ class _YgRealMapState extends State<YgRealMap> {
       if (_branded && !_imagesAdded) {
         await _addImages(controller);
         _startPulse();
+        // El estilo ya está listo: inclinar la cámara como en el prototipo.
+        unawaited(controller.animateCamera(
+          CameraUpdate.tiltTo(_tilt),
+          duration: const Duration(milliseconds: 900),
+        ));
       }
       if (!_usesFallbackStyle && !_branded && !_dynamicLayersAdded) {
         await controller.addGeoJsonSource(
@@ -600,12 +605,9 @@ class _YgRealMapState extends State<YgRealMap> {
         bottom: 320,
       ),
     );
-    final camera = controller.cameraPosition;
-    if (_branded && camera != null) {
+    if (_branded) {
       await controller.animateCamera(
-        CameraUpdate.newCameraPosition(
-          CameraPosition(target: camera.target, zoom: camera.zoom, tilt: _tilt, bearing: camera.bearing),
-        ),
+        CameraUpdate.tiltTo(_tilt),
         duration: const Duration(milliseconds: 600),
       );
     }

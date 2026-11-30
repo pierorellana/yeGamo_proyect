@@ -468,11 +468,57 @@ abstract final class YgMapStyle {
       other,
     ];
     return <Object?>[
+      // Lejos: puntos discretos (49 insignias a la vez tapan el mapa); cerca: la
+      // insignia de bus del prototipo.
+      <String, Object?>{
+        'id': 'yegamo-stops-dots',
+        'type': 'circle',
+        'source': 'yegamo-stops',
+        'maxzoom': 15,
+        'paint': <String, Object?>{
+          'circle-radius': _zoomWidth([[10, 2.2], [14, 4]]),
+          'circle-color': '#4C583E',
+          'circle-stroke-color': '#FFFFFF',
+          'circle-stroke-width': 1.4,
+          'circle-opacity': byState(1, .55),
+          'circle-stroke-opacity': byState(1, .55),
+        },
+      },
+      <String, Object?>{
+        'id': 'yegamo-stops',
+        'type': 'symbol',
+        'source': 'yegamo-stops',
+        'minzoom': 15,
+        'layout': <String, Object?>{
+          'icon-image': stopIcon,
+          'icon-size': _zoomWidth([[10, .62], [15, .85], [19, 1.15]]),
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+        'paint': <String, Object?>{
+          'icon-opacity': byState(1, .6),
+          'icon-opacity-transition': <String, Object?>{'duration': 450, 'delay': 0},
+        },
+      },
+      <String, Object?>{
+        'id': 'yegamo-places',
+        'type': 'symbol',
+        'source': 'yegamo-places',
+        'layout': <String, Object?>{
+          'icon-image': placeIcon,
+          'icon-size': _zoomWidth([[10, .75], [15, 1], [19, 1.25]]),
+          'icon-anchor': 'bottom',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+        'paint': <String, Object?>{'icon-opacity': byState(1, .65)},
+      },
       // Borde blanco bajo la ruta, como en el prototipo.
       <String, Object?>{
         'id': 'yegamo-routes-casing',
         'type': 'line',
         'source': 'yegamo-routes',
+        'filter': <Object?>['!=', <Object?>['get', 'dashed'], true],
         'layout': <String, Object?>{'line-cap': 'round', 'line-join': 'round'},
         'paint': <String, Object?>{
           'line-color': '#FFFFFF',
@@ -500,37 +546,9 @@ abstract final class YgMapStyle {
         'layout': <String, Object?>{'line-cap': 'round', 'line-join': 'round'},
         'paint': <String, Object?>{
           'line-color': '#4C583E',
-          'line-width': _zoomWidth([[10, 2.6], [16, 5], [19, 7]]),
-          'line-dasharray': <Object?>[0.4, 2.2],
+          'line-width': _zoomWidth([[10, 3.6], [16, 6], [19, 8]]),
+          'line-dasharray': <Object?>[0.05, 2],
         },
-      },
-      <String, Object?>{
-        'id': 'yegamo-stops',
-        'type': 'symbol',
-        'source': 'yegamo-stops',
-        'layout': <String, Object?>{
-          'icon-image': stopIcon,
-          'icon-size': _zoomWidth([[10, .62], [15, .85], [19, 1.15]]),
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
-        },
-        'paint': <String, Object?>{
-          'icon-opacity': byState(1, .6),
-          'icon-opacity-transition': <String, Object?>{'duration': 450, 'delay': 0},
-        },
-      },
-      <String, Object?>{
-        'id': 'yegamo-places',
-        'type': 'symbol',
-        'source': 'yegamo-places',
-        'layout': <String, Object?>{
-          'icon-image': placeIcon,
-          'icon-size': _zoomWidth([[10, .75], [15, 1], [19, 1.25]]),
-          'icon-anchor': 'bottom',
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
-        },
-        'paint': <String, Object?>{'icon-opacity': byState(1, .65)},
       },
       <String, Object?>{
         'id': 'yegamo-endpoints-layer',
