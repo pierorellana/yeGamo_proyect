@@ -40,7 +40,7 @@ void main() {
       }
     }
 
-    const keyShots = {'07b_cercanos_15s_despues','09b_planificador_lleno','10_alternativas','14_viaje_activo','15_consentimiento_ubicacion','15b_viaje_tras_consentir','21_modal_con_teclado','22_planificador_con_teclado'};
+    const keyShots = {'07b_cercanos_15s_despues','09b_planificador_lleno','10_alternativas','14_viaje_activo','15_consentimiento_ubicacion','15b_viaje_tras_consentir','21_modal_con_teclado','22_planificador_con_teclado','19_tab_Rutinas','20b_ajustes_preferencias'};
 
     Future<void> snap(String name) async {
       await wait(tester, 0.6);
@@ -259,6 +259,14 @@ void main() {
     nav.pushNamed(AppRoutes.settings);
     await wait(tester, 2);
     await snap('20_ajustes');
+    final prefWalk = find.byKey(const ValueKey('pref_walk'));
+    if (prefWalk.evaluate().isNotEmpty) {
+      await tester.ensureVisible(prefWalk);
+      await wait(tester, 1);
+      await snap('20b_ajustes_preferencias');
+    } else {
+      findings.add('MISSING_WIDGET: pref_walk (Preferencias de viaje)');
+    }
     nav.popUntil((r) => r.isFirst);
     await wait(tester, 1);
 

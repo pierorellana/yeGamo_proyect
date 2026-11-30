@@ -11,6 +11,14 @@
 set -u
 
 DEVICE="${YEGAMO_DEVICE_ID:?define YEGAMO_DEVICE_ID (flutter devices)}"
+# Usa el SDK fijado por fvm cuando existe; así no depende del PATH del shell.
+if [ -z "${FLUTTER_BIN:-}" ]; then
+  if [ -x "$(dirname "$0")/../.fvm/flutter_sdk/bin/flutter" ]; then
+    FLUTTER_BIN="$(cd "$(dirname "$0")/.." && pwd)/.fvm/flutter_sdk/bin/flutter"
+  else
+    FLUTTER_BIN="flutter"
+  fi
+fi
 API="${YEGAMO_API_BASE_URL:?define YEGAMO_API_BASE_URL (túnel o IP local)}"
 TARGET="${1:-integration_test/device_real_flow_test.dart}"
 BUNDLE_ID="${YEGAMO_BUNDLE_ID:-com.example.yegamoApp}"
@@ -54,7 +62,7 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
   # --keep-app-running: por defecto `flutter drive` DESINSTALA la app al terminar,
   # lo que borra permisos y la confianza del desarrollador y convierte cada ronda
   # en una instalación nueva (primer arranque lento/atascado). Así se conserva.
-  flutter drive --profile --keep-app-running \
+  "$FLUTTER_BIN" drive --profile --keep-app-running \
     --driver=test_driver/integration_driver.dart --target="$TARGET" -d "$DEVICE" \
     --dart-define=YEGAMO_ENV=development --dart-define=YEGAMO_DEMO_DATA=false \
     --dart-define=YEGAMO_REAL_MAP=true --dart-define=YEGAMO_API_BASE_URL="$API" \
