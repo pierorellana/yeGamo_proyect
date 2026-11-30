@@ -65,6 +65,8 @@ export interface Reliability {
   score: number | null;
   level: 'HIGH' | 'MEDIUM' | 'LOW' | null;
   sampleSize: number | null;
+  /** Plain-language reason for the score, or for its absence (RF-083). Added by the API. */
+  explanation?: string;
 }
 
 export interface JourneyOption {

@@ -7,6 +7,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 
+import { ReliabilityService } from '../../reliability/application/reliability.service';
 import type {
   DataState,
   JourneyOption,
@@ -29,6 +30,7 @@ export class JourneysService implements JourneysUseCase {
     private readonly transit: JourneyTransitPort,
     @Inject(JOURNEY_PLAN_REPOSITORY)
     private readonly plans: JourneyPlanRepository,
+    private readonly reliability: ReliabilityService,
   ) {}
 
   async plan(input: JourneyPlanRequest, context: RequestContext): Promise<TransitPlan> {
@@ -49,12 +51,14 @@ export class JourneysService implements JourneysUseCase {
     }
 
     const plan = await this.transit.plan(input);
+    // RF-082/083: la fiabilidad sale de viajes reales registrados; sin evidencia queda en null con su explicación.
+    const measured = await this.reliability.enrich(plan.options, input.time === undefined || input.time === null ? new Date() : new Date(input.time));
     // Provider identifiers are never exposed: every plan and option gets a fresh
     // canonical UUID so ids are unique, stable after persistence and startable.
     const ordered = {
       ...plan,
       planId: randomUUID(),
-      options: orderOptions(plan.options, input.preference ?? 'BALANCED').map((option) => ({
+      options: orderOptions(measured, input.preference ?? 'BALANCED').map((option) => ({
         ...option,
         id: randomUUID(),
       })),

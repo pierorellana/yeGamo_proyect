@@ -1052,6 +1052,11 @@ components:
         score: { type: integer, minimum: 0, maximum: 100, nullable: true }
         level: { type: string, enum: [HIGH, MEDIUM, LOW], nullable: true }
         sampleSize: { type: integer, minimum: 0, nullable: true }
+        explanation:
+          type: string
+          description: >
+            Explicación en lenguaje simple (RF-083). Sin evidencia suficiente (menos de
+            10 viajes parecidos en ese día y franja) score y level son null y aquí se dice por qué.
     DataQuality:
       type: object
       required: [freshness, dataState, liveVehicle, observedAt, providerDisplayName]

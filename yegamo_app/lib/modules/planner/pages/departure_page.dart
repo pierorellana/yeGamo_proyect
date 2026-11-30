@@ -368,9 +368,10 @@ class _DeparturePageState extends State<DeparturePage> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        option.hasReliability && samples > 0
-                            ? 'Basada en $samples viajes observados en esta franja. No es una garantía.'
-                            : 'Todavía no hay viajes observados suficientes en esta franja. No es una garantía.',
+                        option.reliabilityExplanation ??
+                            (option.hasReliability && samples > 0
+                                ? 'Basada en $samples viajes observados en esta franja. No es una garantía.'
+                                : 'Todavía no hay viajes observados suficientes en esta franja. No es una garantía.'),
                         style: YgText.meta,
                       ),
                     ],

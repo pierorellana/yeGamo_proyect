@@ -4,6 +4,7 @@ import { ActiveJourneysService } from '../../src/active-journeys/application/act
 import { PrismaActiveJourneyRepository } from '../../src/active-journeys/infrastructure/prisma-active-journeys.repository';
 import { PrismaJourneyPlanRepository } from '../../src/journeys/infrastructure/prisma-journey-plans.repository';
 import type { JourneyPlanRequest, TransitPlan } from '../../src/provider-gateway/domain/provider.types';
+import { withExplanation } from '../../src/reliability/domain/reliability';
 import { PrismaService } from '../../src/shared/database/prisma.service';
 import { IdempotencyService, InMemoryIdempotencyStore } from '../../src/shared/idempotency/idempotency.service';
 
@@ -85,13 +86,15 @@ describeDatabase('PostgreSQL journey plan persistence', () => {
     const restarted = new PrismaService();
     try {
       const stored = await new PrismaJourneyPlanRepository(restarted).get(original.planId);
-      expect(stored).toEqual(original);
+      // La API añade la explicación (RF-083) al devolver la fiabilidad.
+      expect(stored).toEqual({ ...original, options: original.options.map((option) => ({ ...option, reliability: withExplanation(option.reliability) })) });
       expect(stored?.options[0]?.legs[1]?.routeId).toBe('osm-relation-123');
 
       const service = new ActiveJourneysService(
         new PrismaActiveJourneyRepository(restarted),
         { hasLocationConsent: async () => false } as never,
         new IdempotencyService(new InMemoryIdempotencyStore()),
+        { recordCompletedJourney: async () => 0 } as never,
       );
       const optionId = original.options[0]!.id;
       const journey = await service.start(userId, original.planId, optionId, 'persist-1');

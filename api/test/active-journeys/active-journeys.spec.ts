@@ -14,7 +14,7 @@ describe('active journeys service', () => {
       finish: async () => ({ ...record, status: 'COMPLETED' }),
       cancel: async () => ({ ...record, status: 'CANCELLED' }),
     };
-    const service = new ActiveJourneysService(repo, { hasLocationConsent: async () => false } as never, new IdempotencyService(new InMemoryIdempotencyStore()));
+    const service = new ActiveJourneysService(repo, { hasLocationConsent: async () => false } as never, new IdempotencyService(new InMemoryIdempotencyStore()), { recordCompletedJourney: async () => 0 } as never);
     await service.start('user-1', 'plan-1', 'o-1', 'journey-1');
     await service.start('user-1', 'plan-1', 'o-1', 'journey-1');
     expect(starts).toBe(1);

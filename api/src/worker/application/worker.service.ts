@@ -5,6 +5,7 @@ import { Prisma } from '@prisma/client';
 import { AlertsService } from '../../alerts/application/alerts.service';
 import { NotificationsService } from '../../notifications/application/notifications.service';
 import { ProviderHealthService } from '../../provider-gateway/application/provider-health.service';
+import { ReliabilityService } from '../../reliability/application/reliability.service';
 import { PrismaService } from '../../shared/database/prisma.service';
 import { AlertRecheckService, alertCopy } from './alert-recheck.service';
 import { NOTIFICATION_DELIVERY_PORT, NotificationDeliveryPort, WorkerRunResult } from '../domain/worker.ports';
@@ -18,6 +19,7 @@ export class WorkerService {
     private readonly health: ProviderHealthService,
     private readonly prisma: PrismaService,
     private readonly recheck: AlertRecheckService,
+    private readonly reliability: ReliabilityService,
     @Inject(NOTIFICATION_DELIVERY_PORT) private readonly delivery: NotificationDeliveryPort,
   ) {}
 
@@ -57,6 +59,13 @@ export class WorkerService {
       data: snapshots.map((snapshot) => ({ provider: snapshot.provider ?? 'none', capability: snapshot.capability, status: snapshot.status, latencyMs: snapshot.latencyMs, observedAt: now, metadata: { sourceAuthorized: snapshot.status === 'HEALTHY' } })),
     });
     return { worker: 'provider-health', enabled: true, processed: snapshots.length, ranAt: now.toISOString() };
+  }
+
+  /** RF-081: recalcula las métricas por ruta, día y franja a partir de las observaciones. */
+  async runReliability(now = new Date(), force = false): Promise<WorkerRunResult> {
+    if (!this.isEnabled() && !force) return disabled('reliability', now);
+    const processed = await this.reliability.recompute(now);
+    return { worker: 'reliability', enabled: true, processed, ranAt: now.toISOString() };
   }
 
   async runRetention(now = new Date(), force = false): Promise<WorkerRunResult> {

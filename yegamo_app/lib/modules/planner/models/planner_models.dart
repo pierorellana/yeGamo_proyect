@@ -184,6 +184,7 @@ class JourneyOption {
     required this.legs,
     this.reliabilityLevel,
     this.reliabilitySamples,
+    this.reliabilityExplanation,
   });
 
   final String id;
@@ -200,10 +201,16 @@ class JourneyOption {
   /// Viajes observados que respaldan la fiabilidad (`sampleSize`).
   final int? reliabilitySamples;
 
-  /// Solo se muestra la fiabilidad cuando el API la respalda con datos.
-  bool get hasReliability =>
-      reliabilityLevel != 'UNKNOWN' &&
-      (reliabilityScore > 0 || (reliabilitySamples ?? 0) > 0);
+  /// Explicación en lenguaje simple del API (RF-083), también cuando no hay índice.
+  final String? reliabilityExplanation;
+
+  /// Solo se muestra el índice cuando el API lo respalda con evidencia: con
+  /// `level` nulo (evidencia insuficiente) no hay índice aunque existan muestras.
+  bool get hasReliability => switch (reliabilityLevel) {
+    'HIGH' || 'MEDIUM' || 'LOW' => true,
+    null => reliabilityScore > 0,
+    _ => false,
+  };
 
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,
@@ -214,6 +221,7 @@ class JourneyOption {
       'score': hasReliability ? reliabilityScore : null,
       'level': reliabilityLevel,
       'sampleSize': reliabilitySamples,
+      if (reliabilityExplanation != null) 'explanation': reliabilityExplanation,
     },
     'dataQuality': dataQuality.toJson(),
     'legs': legs.map((leg) => leg.toJson()).toList(growable: false),
@@ -245,6 +253,7 @@ class JourneyOption {
       legs: legs,
       reliabilityLevel: reliability['level'] as String?,
       reliabilitySamples: (reliability['sampleSize'] as num?)?.toInt(),
+      reliabilityExplanation: reliability['explanation'] as String?,
     );
   }
 }

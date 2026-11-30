@@ -1,6 +1,7 @@
 import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 
 import { IdentityService } from '../../identity/application/identity.service';
+import { ReliabilityService } from '../../reliability/application/reliability.service';
 import { IdempotencyService } from '../../shared/idempotency/idempotency.service';
 import { ACTIVE_JOURNEY_REPOSITORY, ActiveJourneyRecord, ActiveJourneyRepository, ProgressInput } from '../domain/active-journeys.ports';
 
@@ -10,6 +11,7 @@ export class ActiveJourneysService {
     @Inject(ACTIVE_JOURNEY_REPOSITORY) private readonly journeys: ActiveJourneyRepository,
     private readonly identity: IdentityService,
     private readonly idempotency: IdempotencyService,
+    private readonly reliability: ReliabilityService,
   ) {}
 
   async start(userId: string, planId: string, optionId: string, key: string | undefined): Promise<ActiveJourneyRecord> {
@@ -52,6 +54,8 @@ export class ActiveJourneysService {
       if (current.status !== 'ACTIVE' && current.status !== 'PLANNED') throw new ConflictException({ code: 'JOURNEY_ALREADY_FINISHED', message: 'El viaje ya se encuentra en un estado terminal.', details: { status: current.status } });
       const result = await operation();
       if (result === null) throw this.notFound(id);
+      // RF-080: lo aprendido en un viaje completado alimenta la fiabilidad (con consentimiento).
+      if (status === 'COMPLETED') await this.reliability.recordCompletedJourney(userId, id);
       return result;
     });
   }

@@ -76,6 +76,7 @@ class JourneyRepository {
           reliabilityScore: option.reliabilityScore,
           reliabilityLevel: option.reliabilityLevel,
           reliabilitySamples: option.reliabilitySamples,
+          reliabilityExplanation: option.reliabilityExplanation,
           legs: option.legs,
           dataQuality: JourneyDataQuality(
             dataState: DataState.offlineCache,

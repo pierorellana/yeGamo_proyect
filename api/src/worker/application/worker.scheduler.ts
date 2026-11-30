@@ -34,6 +34,7 @@ export class WorkerScheduler implements OnApplicationBootstrap, OnApplicationShu
       { name: 'alerts', everyMs: this.interval('WORKER_ALERTS_INTERVAL_MS', 30_000), run: () => this.workers.runAlerts() },
       { name: 'delivery', everyMs: this.interval('WORKER_DELIVERY_INTERVAL_MS', 60_000), run: () => this.workers.runDelivery() },
       { name: 'provider-health', everyMs: this.interval('WORKER_HEALTH_INTERVAL_MS', 300_000), run: () => this.workers.runProviderHealth() },
+      { name: 'reliability', everyMs: this.interval('WORKER_RELIABILITY_INTERVAL_MS', 3_600_000), run: () => this.workers.runReliability() },
       { name: 'retention', everyMs: this.interval('WORKER_RETENTION_INTERVAL_MS', 3_600_000), run: () => this.workers.runRetention() },
     ];
     for (const job of jobs) {

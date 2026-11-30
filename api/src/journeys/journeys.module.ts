@@ -9,10 +9,11 @@ import {
 } from './domain/journeys.ports';
 import { JourneysController } from './http/journeys.controller';
 import { PrismaJourneyPlanRepository } from './infrastructure/prisma-journey-plans.repository';
+import { ReliabilityModule } from '../reliability/reliability.module';
 import { DatabaseModule } from '../shared/database/database.module';
 
 @Module({
-  imports: [ProviderGatewayModule, DatabaseModule],
+  imports: [ProviderGatewayModule, DatabaseModule, ReliabilityModule],
   controllers: [JourneysController],
   providers: [
     {

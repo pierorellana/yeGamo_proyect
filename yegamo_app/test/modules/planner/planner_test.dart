@@ -7,6 +7,43 @@ import 'package:yegamo_app/shared/models/data_state.dart';
 import '../test_support.dart';
 
 void main() {
+  group('reliability evidence (RF-082/083)', () {
+    JourneyOption parse(Map<String, Object?> reliability) => JourneyOption.fromJson({
+      'id': 'o',
+      'durationMin': 30,
+      'walkMin': 5,
+      'transfers': 0,
+      'reliability': reliability,
+      'dataQuality': <String, Object?>{},
+      'legs': <Object?>[],
+    });
+
+    test('samples without an index are not a reliability: nothing is drawn', () {
+      final option = parse({
+        'score': null,
+        'level': null,
+        'sampleSize': 4,
+        'explanation': 'Todavía no hay suficientes viajes parecidos (4 de 10).',
+      });
+      expect(option.hasReliability, isFalse);
+      expect(option.toJson()['reliability'], containsPair('score', null));
+      expect(option.reliabilityExplanation, contains('4 de 10'));
+    });
+
+    test('a backed index keeps its level, samples and explanation', () {
+      final option = parse({
+        'score': 82,
+        'level': 'HIGH',
+        'sampleSize': 31,
+        'explanation': 'Fiabilidad alta (82/100)',
+      });
+      expect(option.hasReliability, isTrue);
+      expect(option.reliabilityScore, 82);
+      expect(option.reliabilitySamples, 31);
+      expect((option.toJson()['reliability']! as Map)['explanation'], 'Fiabilidad alta (82/100)');
+    });
+  });
+
   test('sends canonical planning input and parses quality state', () async {
     final transportClient = testClient((request) async {
       expect(request.uri.path, '/v1/journeys/plan');

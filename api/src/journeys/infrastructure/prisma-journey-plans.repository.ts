@@ -9,6 +9,7 @@ import type {
   Reliability,
   TransitPlan,
 } from '../../provider-gateway/domain/provider.types';
+import { withExplanation } from '../../reliability/domain/reliability';
 import { PrismaService } from '../../shared/database/prisma.service';
 import type { JourneyPlanRepository, SavePlanContext } from '../domain/journeys.ports';
 
@@ -125,7 +126,7 @@ export class PrismaJourneyPlanRepository implements JourneyPlanRepository {
           durationMin: option.durationMin,
           walkMin: option.walkMin,
           transfers: option.transfers,
-          reliability: (payload.reliability as Reliability | undefined) ?? { score: null, level: null, sampleSize: null },
+          reliability: withExplanation((payload.reliability as Reliability | undefined) ?? { score: null, level: null, sampleSize: null }),
           dataQuality: payload.dataQuality as DataQuality,
           legs: option.legs.map(legFromRow),
         };

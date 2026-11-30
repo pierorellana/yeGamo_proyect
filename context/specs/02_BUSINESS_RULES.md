@@ -15,6 +15,12 @@ Cada opcion se puntua con pesos configurables. Baseline MVP: tiempo total 45%, c
 ## BR-005 - Confiabilidad
 El indice de fiabilidad de yeGamo se expresa de 0 a 100 y nunca se interpreta como probabilidad exacta. Debe considerar calidad de fuente, recencia, cantidad de observaciones, dispersion historica y consistencia entre ETA esperado y observado.
 
+Implementacion (RF-080 a RF-083):
+- **Registro (RF-080).** Al completar un viaje, cada tramo en transporte con ruta conocida genera una observacion (duracion esperada vs. real, medida entre los eventos del viaje), solo con consentimiento de historial de ubicacion, una vez por viaje y tramo, y sin bloquear el cierre del viaje.
+- **Agregado (RF-081).** Por ruta, dia de la semana y franja de 30 min (America/Guayaquil), con los ultimos 90 dias: muestra, p50, p90 y dispersion (p90-p50). Se recalcula cada hora y caduca a las 24 h.
+- **Indice (RF-082).** Solo con **10 o mas observaciones** y duracion esperada; si no, `score` y `level` son `null`. Con evidencia: 35 % regularidad (1 - dispersion/p50), 35 % coincidencia con lo esperado, 15 % cantidad (llena a 30) y 15 % recencia (parte de las ultimas 2 semanas). Nivel: alta desde 75, media desde 50, baja por debajo. Una opcion exige evidencia en **todos** sus tramos en transporte y toma el peor; una opcion solo a pie no tiene indice. Un indice de un proveedor sin evidencia propia se descarta.
+- **Explicacion (RF-083).** El API devuelve `reliability.explanation` en lenguaje simple, tambien cuando no hay indice (con cuantos viajes faltan) y aclarando que no es una probabilidad.
+
 ## BR-006 - Fuentes de datos
 Cada dato de movilidad debe conservar metadatos de origen (`provider`, `provider_ref`, `observed_at`, `license_policy`, `freshness`). La app mostrara una advertencia o degradara funciones cuando la fuente este desactualizada.
 
