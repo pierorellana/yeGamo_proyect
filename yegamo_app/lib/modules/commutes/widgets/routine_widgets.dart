@@ -207,6 +207,71 @@ class RoutineCard extends StatelessWidget {
   }
 }
 
+/// «Parece que repites este trayecto» (RF-064): propone, no crea nada.
+class RoutineSuggestionCard extends StatelessWidget {
+  const RoutineSuggestionCard({
+    super.key,
+    required this.suggestion,
+    required this.onAccept,
+    required this.onDismiss,
+  });
+
+  final CommuteSuggestion suggestion;
+  final VoidCallback onAccept;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final days = suggestion.days.map((d) => _dayShort[d - 1]).join(', ');
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: YgColors.fill3,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: YgColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Parece que repites este trayecto', style: YgText.sub),
+          const SizedBox(height: 4),
+          Text(
+            '$days · llegas hacia las ${suggestion.targetArrival}',
+            style: YgText.secondary,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${suggestion.occurrences} viajes completados en los últimos '
+            '${suggestion.windowDays} días. No creamos nada sin tu confirmación.',
+            style: YgText.meta,
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: YgButton(
+                  key: const ValueKey('suggestion_accept'),
+                  label: 'Crear rutina',
+                  size: YgButtonSize.sm,
+                  onPressed: onAccept,
+                ),
+              ),
+              const SizedBox(width: 8),
+              YgButton(
+                key: const ValueKey('suggestion_dismiss'),
+                label: 'Ahora no',
+                variant: YgButtonVariant.secondary,
+                size: YgButtonSize.sm,
+                onPressed: onDismiss,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Resultado de la hoja de edición.
 class RoutineEditResult {
   const RoutineEditResult.save(this.routine) : delete = false;
@@ -217,39 +282,46 @@ class RoutineEditResult {
 }
 
 /// Abre la hoja «Editar rutina» (o «Nueva rutina» si [routine] es nulo).
+///
+/// [draft] precarga una rutina nueva (p. ej. una sugerencia): nada se guarda
+/// hasta que el usuario pulsa «Guardar».
 Future<RoutineEditResult?> showRoutineEditor(
   BuildContext context, {
   CommuteRoutine? routine,
+  CommuteRoutine? draft,
 }) {
   return showYgModalSheet<RoutineEditResult>(
     context,
-    builder: (_) => _RoutineEditor(routine: routine),
+    builder: (_) => _RoutineEditor(routine: routine, draft: draft),
   );
 }
 
 class _RoutineEditor extends StatefulWidget {
-  const _RoutineEditor({this.routine});
+  const _RoutineEditor({this.routine, this.draft});
 
   final CommuteRoutine? routine;
+  final CommuteRoutine? draft;
 
   @override
   State<_RoutineEditor> createState() => _RoutineEditorState();
 }
 
 class _RoutineEditorState extends State<_RoutineEditor> {
+  CommuteRoutine? get _seed => widget.routine ?? widget.draft;
+
   late final TextEditingController _label = TextEditingController(
-    text: widget.routine?.label,
+    text: _seed?.label,
   );
   late final TextEditingController _origin = TextEditingController(
-    text: widget.routine?.origin,
+    text: _seed?.origin,
   );
   late final TextEditingController _destination = TextEditingController(
-    text: widget.routine?.destination,
+    text: _seed?.destination,
   );
-  late Set<int> _days = {...(widget.routine?.days ?? const [1, 2, 3, 4, 5])};
-  late int _minutes = widget.routine == null
+  late Set<int> _days = {...(_seed?.days ?? const [1, 2, 3, 4, 5])};
+  late int _minutes = _seed == null
       ? DateTime.now().hour * 60 + DateTime.now().minute
-      : widget.routine!.hour * 60 + widget.routine!.minute;
+      : _seed!.hour * 60 + _seed!.minute;
 
   bool get _isNew => widget.routine == null;
 

@@ -38,6 +38,15 @@ class _CommutesPageState extends State<CommutesPage> {
     }
   }
 
+  Future<void> _acceptSuggestion(CommuteSuggestion suggestion) async {
+    final result = await showRoutineEditor(context, draft: suggestion.toDraft());
+    if (result?.routine == null || !mounted) return;
+    final vm = context.read<CommutesViewModel>();
+    await vm.save(result!.routine!);
+    if (!mounted) return;
+    YgToast.show(context, vm.state.message ?? 'Rutina guardada');
+  }
+
   Future<void> _toggle(CommuteRoutine routine) async {
     final vm = context.read<CommutesViewModel>();
     final pausing = !routine.isPaused;
@@ -71,6 +80,17 @@ class _CommutesPageState extends State<CommutesPage> {
             style: YgText.secondary,
           ),
         ),
+        for (final suggestion in vm.state.suggestions)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: YgEnter(
+              child: RoutineSuggestionCard(
+                suggestion: suggestion,
+                onAccept: () => _acceptSuggestion(suggestion),
+                onDismiss: () => vm.dismissSuggestion(suggestion),
+              ),
+            ),
+          ),
         const YgGroupHeader('Mis rutinas'),
         if (items.isEmpty)
           YgEnter(

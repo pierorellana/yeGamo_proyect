@@ -55,6 +55,30 @@ class CommutesRepository {
     return local;
   }
 
+  /// RF-064. Solo con cuenta: el patrón sale de los viajes completados en el
+  /// servidor. Cualquier fallo significa «sin sugerencias», nunca un error.
+  Future<List<CommuteSuggestion>> suggestions() async {
+    if (!_session.isAuthenticated) return const [];
+    final response = await _apiClient.get<Object?>('commute-suggestions');
+    if (!response.isSuccess || response.data is! List) return const [];
+    return (response.data! as List)
+        .map(CommuteSuggestion.tryParse)
+        .whereType<CommuteSuggestion>()
+        .toList(growable: false);
+  }
+
+  /// «Ahora no»: el API recuerda el descarte para no repetir el trayecto.
+  Future<bool> dismissSuggestion(CommuteSuggestion suggestion) async {
+    final response = await _apiClient.post<Object?>(
+      'commute-suggestions/dismissals',
+      body: {
+        'origin': suggestion.origin.toJson(),
+        'destination': suggestion.destination.toJson(),
+      },
+    );
+    return response.isSuccess;
+  }
+
   Future<CommuteOperationResult> save(CommuteRoutine routine) async {
     final items = await _readLocal();
     final others = items.where((item) => item.id != routine.id).toList();

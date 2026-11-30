@@ -175,9 +175,88 @@ class CommuteRoutine {
   }
 }
 
+/// Trayecto repetido que el API propone convertir en rutina (RF-064).
+/// Es solo una propuesta: nada se crea hasta que el usuario la confirma.
+class CommuteSuggestion {
+  const CommuteSuggestion({
+    required this.origin,
+    required this.destination,
+    required this.days,
+    required this.hour,
+    required this.minute,
+    required this.occurrences,
+    required this.windowDays,
+  });
+
+  final JourneyPoint origin;
+  final JourneyPoint destination;
+  final List<int> days;
+  final int hour;
+  final int minute;
+  final int occurrences;
+  final int windowDays;
+
+  String get targetArrival =>
+      '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
+
+  static CommuteSuggestion? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final origin = JourneyPoint.tryParse(raw['origin']);
+    final destination = JourneyPoint.tryParse(raw['destination']);
+    final days = raw['weekdays'];
+    final time = RegExp(r'^(\d{2}):(\d{2})').firstMatch(
+      raw['targetArrival'] as String? ?? '',
+    );
+    final occurrences = raw['occurrences'];
+    if (origin == null ||
+        destination == null ||
+        days is! List ||
+        days.isEmpty ||
+        time == null ||
+        occurrences is! num) {
+      return null;
+    }
+    return CommuteSuggestion(
+      origin: origin,
+      destination: destination,
+      days: days.whereType<num>().map((d) => d.toInt()).toList()..sort(),
+      hour: int.parse(time.group(1)!),
+      minute: int.parse(time.group(2)!),
+      occurrences: occurrences.toInt(),
+      windowDays: (raw['windowDays'] as num?)?.toInt() ?? 60,
+    );
+  }
+
+  /// Borrador para el editor: coordenadas como «lat, lon» (nunca se inventa un
+  /// nombre de lugar), de modo que la rutina pueda sincronizarse al guardarla.
+  CommuteRoutine toDraft() {
+    String text(JourneyPoint p) =>
+        '${p.latitude.toStringAsFixed(5)}, ${p.longitude.toStringAsFixed(5)}';
+    return CommuteRoutine(
+      id: 'suggestion',
+      label: 'Trayecto habitual',
+      origin: text(origin),
+      destination: text(destination),
+      hour: hour,
+      minute: minute,
+      days: days,
+      status: CommuteStatus.active,
+      timeZoneName: 'America/Guayaquil',
+      timeZoneOffsetMinutes: -300,
+      originPoint: origin,
+      destinationPoint: destination,
+    );
+  }
+}
+
 class CommutesState {
-  const CommutesState({this.items = const [], this.message});
+  const CommutesState({
+    this.items = const [],
+    this.suggestions = const [],
+    this.message,
+  });
 
   final List<CommuteRoutine> items;
+  final List<CommuteSuggestion> suggestions;
   final String? message;
 }
