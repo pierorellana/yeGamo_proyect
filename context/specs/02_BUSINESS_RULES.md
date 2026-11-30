@@ -74,3 +74,11 @@ El centro de avisos solo contiene eventos de negocio utiles: salida, cambio mate
 
 ## BR-025 - Rutinas sugeridas
 yeGamo puede sugerir una rutina al detectar un patron, pero la rutina no se crea ni activa sin confirmacion del usuario.
+
+Deteccion (RF-064), calculada al vuelo y sin guardar la sugerencia:
+- Solo usa viajes **completados** de los ultimos 60 dias y requiere consentimiento de ubicacion; sin el, no se infiere nada.
+- Dos viajes son "el mismo" si origen y destino distan 400 m o menos.
+- Un dia de la semana cuenta cuando el trayecto se repitio en 2 fechas distintas, con llegada dentro de +-30 min de la mediana; hacen falta 3 fechas en total.
+- La hora objetivo es la mediana de llegada en America/Guayaquil, redondeada a 5 min.
+- No se sugiere un trayecto ya cubierto por una rutina (mismos extremos y dias) ni uno que el usuario descarto; solo se guarda el descarte.
+- Descartar y crear son decisiones del usuario: crear abre el editor con los datos precargados.

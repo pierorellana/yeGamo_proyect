@@ -45,9 +45,9 @@ describe('canonical OpenAPI contract', () => {
       }
     }
 
-    expect(operations).toHaveLength(42);
+    expect(operations).toHaveLength(44);
     expect(postMvpOperations.size).toBe(4);
-    expect(runtimeOperations).toHaveLength(38);
+    expect(runtimeOperations).toHaveLength(40);
   });
 
   it('publishes operation ids, response statuses, and parameter references', () => {

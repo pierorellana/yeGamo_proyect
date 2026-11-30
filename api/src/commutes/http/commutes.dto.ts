@@ -34,3 +34,13 @@ export class CommuteIdDto {
   @IsUUID('all')
   id!: string;
 }
+
+export class CommuteSuggestionDismissalDto {
+  @ValidateNested()
+  @Type(() => GeoPointDto)
+  origin!: GeoPointDto;
+
+  @ValidateNested()
+  @Type(() => GeoPointDto)
+  destination!: GeoPointDto;
+}

@@ -1,4 +1,5 @@
 import type { GeoPoint } from '../../provider-gateway/domain/provider.types';
+import type { CompletedTrip } from './commute-patterns';
 
 export interface CommuteProfile {
   readonly id: string;
@@ -28,3 +29,11 @@ export interface CommuteRepository {
 }
 
 export const COMMUTE_REPOSITORY = Symbol('COMMUTE_REPOSITORY');
+
+export interface CommuteSuggestionRepository {
+  completedTrips(userId: string, since: Date): Promise<CompletedTrip[]>;
+  dismissed(userId: string): Promise<Array<{ origin: GeoPoint; destination: GeoPoint }>>;
+  dismiss(userId: string, origin: GeoPoint, destination: GeoPoint): Promise<void>;
+}
+
+export const COMMUTE_SUGGESTION_REPOSITORY = Symbol('COMMUTE_SUGGESTION_REPOSITORY');

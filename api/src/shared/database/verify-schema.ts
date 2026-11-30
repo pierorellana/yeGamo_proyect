@@ -32,6 +32,7 @@ const REQUIRED_TABLES = [
   'report_confirmations',
   'retention_policies',
   'idempotency_operations',
+  'commute_suggestion_dismissals',
 ] as const;
 
 const REQUIRED_INDEXES = [
